@@ -69,9 +69,14 @@ function send(res, status, body) {
 //   auth      : Auth (firebase-admin) — dipakai verifyIdToken
 //   deliver   : fungsi kirim notifikasi (dari listener.js)
 //   fetchImpl : fetch (default: fetch bawaan Node 18+)
-//   env       : { serverKey, isProduction, publicUrl, port }
+//   env       : { serverKey, signatureKey, isProduction, publicUrl }
+//     serverKey    : untuk memanggil API Midtrans (Snap & cek status)
+//     signatureKey : Signature Secret Key untuk memverifikasi signature_key webhook.
+//                    Sejak 28 Okt 2026 Midtrans memisahkan kunci ini dari Server Key;
+//                    jika kosong, dipakai serverKey (perilaku akun lama).
 function createPaymentServer({ db, auth, deliver, fetchImpl = fetch, env }) {
   const { serverKey, isProduction = false, publicUrl = '' } = env;
+  const signatureKey = env.signatureKey || serverKey;
   const notificationUrl = publicUrl ? `${publicUrl.replace(/\/+$/, '')}/payment/notification` : '';
 
   const finesCol = db.collection('fines');
@@ -276,7 +281,7 @@ function createPaymentServer({ db, auth, deliver, fetchImpl = fetch, env }) {
 
   async function handleNotification(req, res) {
     const notif = await readJson(req);
-    if (!verifySignature(notif, serverKey)) {
+    if (!verifySignature(notif, signatureKey)) {
       console.warn('[WEBHOOK] signature tidak valid, diabaikan:', notif.order_id);
       throw new HttpError(403, 'Signature tidak valid');
     }

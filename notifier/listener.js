@@ -10,6 +10,7 @@ const fs = require('fs');
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) process.loadEnvFile(envPath); // Node 20.12+ / 22
 const MIDTRANS_SERVER_KEY = process.env.MIDTRANS_SERVER_KEY || '';
+const MIDTRANS_SIGNATURE_KEY = process.env.MIDTRANS_SIGNATURE_KEY || '';
 const MIDTRANS_IS_PRODUCTION = process.env.MIDTRANS_IS_PRODUCTION === 'true';
 const PAYMENT_PORT = Number(process.env.PAYMENT_PORT || 3000);
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').trim();
@@ -175,8 +176,16 @@ if (!MIDTRANS_SERVER_KEY) {
     db,
     auth: getAuth(),
     deliver,
-    env: { serverKey: MIDTRANS_SERVER_KEY, isProduction: MIDTRANS_IS_PRODUCTION, publicUrl: PUBLIC_URL },
+    env: {
+      serverKey: MIDTRANS_SERVER_KEY,
+      signatureKey: MIDTRANS_SIGNATURE_KEY,
+      isProduction: MIDTRANS_IS_PRODUCTION,
+      publicUrl: PUBLIC_URL,
+    },
   });
+  if (!MIDTRANS_SIGNATURE_KEY) {
+    console.warn('MIDTRANS_SIGNATURE_KEY kosong → verifikasi webhook memakai Server Key (bisa gagal 403 pada akun baru).');
+  }
   server.listen(PAYMENT_PORT, async () => {
     console.log(`Server pembayaran (Midtrans ${MIDTRANS_IS_PRODUCTION ? 'PRODUCTION' : 'Sandbox'}) di http://localhost:${PAYMENT_PORT}`);
     if (!PUBLIC_URL) {
