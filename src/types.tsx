@@ -21,7 +21,9 @@ export type Session = {
   labId?: string | null;
 };
 
-export type Role = 'PRAKTIKAN' | 'ASISTEN';
+// Sprint 4: ASLAB = asisten laboratorium (kelola lab, bulk insert, dashboard).
+// ASISTEN tetap dipakai sebagai asprak (asisten praktikum) yang mengajar sesi.
+export type Role = 'PRAKTIKAN' | 'ASISTEN' | 'ASLAB';
 
 export type User = {
   id: string;
@@ -63,6 +65,8 @@ export type AttendanceResult =
 // ===== Tambahan Sprint 3 =====
 // labs/{labId}                      -> Lab (lokasi & radius acuan presensi)
 // labSchedule/{sessionId}           -> LabScheduleEntry (salinan jadwal tanpa data peserta)
+// ===== Tambahan Sprint 4 =====
+// labMembers/{labId}_{uid}          -> LabMember (praktikan & asprak yang terdaftar di sebuah lab)
 
 export const COLLECTIONS = {
   users: 'users',
@@ -72,6 +76,7 @@ export const COLLECTIONS = {
   reviews: 'reviews',
   labs: 'labs',
   labSchedule: 'labSchedule',
+  labMembers: 'labMembers',
 } as const;
 
 export type PermissionStatus = 'MENUNGGU' | 'DITERIMA' | 'DITOLAK';
@@ -110,8 +115,28 @@ export type Lab = {
   latitude: number;
   longitude: number;
   radius: number;
+  // Sprint 4 (Aslab). Lab lama belum punya dua field ini; labService mengisi nilai bawaan.
+  mataKuliah: string;      // mata kuliah yang memakai lab ini (boleh kosong)
+  toleransiMenit: number;  // batas toleransi keterlambatan presensi, menit setelah jamMulai
   diperbaruiOleh: string;
   diperbaruiPada: string;
+};
+
+// Keanggotaan sebuah lab (Sprint 4). Satu dokumen = satu orang di satu lab.
+// Dokumen berid {labId}_{uid}. Memindah praktikan = hapus dokumen lab asal, buat dokumen lab tujuan.
+// Jadwal/sesi TIDAK ikut berpindah.
+export type LabMemberRole = 'PRAKTIKAN' | 'ASPRAK';
+
+export type LabMember = {
+  id: string;
+  labId: string;
+  uid: string;
+  peran: LabMemberRole;
+  nama: string;
+  nim: string;
+  mataKuliah: string;
+  ditambahkanOleh: string;
+  ditambahkanPada: string;
 };
 
 // Salinan publik jadwal sesi untuk peta laboratorium. Bisa dibaca semua pengguna,

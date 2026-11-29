@@ -74,14 +74,14 @@ function byJadwal(a: Session, b: Session) {
   return `${a.tanggal} ${a.jamMulai}`.localeCompare(`${b.tanggal} ${b.jamMulai}`);
 }
 
-// Daftar sesi realtime. Asisten melihat semua sesi; praktikan hanya sesi yang ia ikuti.
+// Daftar sesi realtime. Asisten & Aslab melihat semua sesi; praktikan hanya sesi yang ia ikuti.
 export function listenSessionsForUser(
   user: Pick<User, 'id' | 'role'>,
   onData: (sessions: Session[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
   const sessionsRef = collection(db, COLLECTIONS.sessions);
-  const source = user.role === 'ASISTEN'
+  const source = user.role === 'ASISTEN' || user.role === 'ASLAB'
     ? sessionsRef
     : query(sessionsRef, where('enrolledStudents', 'array-contains', user.id));
 

@@ -16,16 +16,21 @@ service cloud.firestore {
       return signedIn() && myRole() == 'ASISTEN';
     }
 
+    // Sprint 4: Aslab (asisten laboratorium) mengelola lab dan keanggotaan lab.
+    function isAslab() {
+      return signedIn() && myRole() == 'ASLAB';
+    }
+
     function isPraktikan() {
       return signedIn() && myRole() == 'PRAKTIKAN';
     }
 
     // Profil pengguna: dibuat sendiri saat register, peran tidak bisa diganti.
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAsisten());
+      allow read: if signedIn() && (request.auth.uid == uid || isAsisten() || isAslab());
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.role in ['ASISTEN', 'PRAKTIKAN']
+        && request.resource.data.role in ['ASISTEN', 'PRAKTIKAN', 'ASLAB']
         && request.resource.data.nama is string
         && request.resource.data.nim is string;
       allow update: if signedIn()
@@ -36,7 +41,7 @@ service cloud.firestore {
 
     // Sesi praktikum: dikelola asisten, praktikan hanya melihat sesi yang ia ikuti.
     match /sessions/{sessionId} {
-      allow read: if isAsisten()
+      allow read: if isAsisten() || isAslab()
         || (signedIn() && request.auth.uid in resource.data.enrolledStudents);
       allow create: if isAsisten()
         && request.resource.data.dibuatOleh == request.auth.uid;
@@ -86,13 +91,43 @@ service cloud.firestore {
         && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
         && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
         && d.radius is number && d.radius >= 10 && d.radius <= 500
+        && d.get('mataKuliah', '') is string
+        && d.get('toleransiMenit', 0) is number
+        && d.get('toleransiMenit', 0) >= 0 && d.get('toleransiMenit', 0) <= 120
         && d.diperbaruiOleh == request.auth.uid;
     }
 
     match /labs/{labId} {
       allow read: if signedIn();
-      allow create, update: if isAsisten() && validLab(request.resource.data);
-      allow delete: if isAsisten();
+      allow create, update: if isAslab() && validLab(request.resource.data);
+      allow delete: if isAslab();
+    }
+
+    // Keanggotaan lab (Sprint 4): praktikan & asprak per lab, id dokumen {labId}_{uid}.
+    // Ditulis hanya oleh Aslab. Setiap orang boleh membaca keanggotaannya sendiri
+    // (dipakai Asprak untuk tahu lab yang jadi tanggung jawabnya); Aslab dan Asisten membaca semua.
+    function validMember(d) {
+      return d.labId is string && d.uid is string
+        && d.peran in ['PRAKTIKAN', 'ASPRAK']
+        && d.nama is string && d.nim is string
+        && d.ditambahkanOleh == request.auth.uid;
+    }
+
+    match /labMembers/{memberId} {
+      allow read: if isAslab() || isAsisten()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isAslab()
+        && validMember(request.resource.data)
+        && memberId == request.resource.data.labId + '_' + request.resource.data.uid;
+      allow delete: if isAslab();
+    }
+
+    // Tagihan denda (Programmer 2 & 3). Aturan lengkapnya mereka yang menulis;
+    // blok ini hanya memastikan Aslab dapat membaca untuk dashboard.
+    // Gabungkan dengan aturan denda dari branch mereka saat merge.
+    match /denda/{dendaId} {
+      allow read: if isAslab()
+        || (signedIn() && resource.data.get('praktikanId', '') == request.auth.uid);
     }
 
     // Jadwal lab publik (Sprint 3): salinan sesi tanpa daftar peserta, untuk peta.

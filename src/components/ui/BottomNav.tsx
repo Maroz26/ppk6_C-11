@@ -8,13 +8,14 @@ type Tab = 'home' | 'profile';
 
 // Navigasi bawah: pil berwarna tema dengan ikon beranda & profil, maskot di tengah.
 // Asisten: maskot diberi tanda "+" untuk menambah sesi (Figma: Home Screen Asprak).
-export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktikan', mascotPlus = false }: {
+export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktikan', mascotPlus = false, mascotLabel }: {
   active: Tab;
   onHome: () => void;
   onProfile: () => void;
   onMascot?: () => void;
   tone?: RoleTone;
   mascotPlus?: boolean;
+  mascotLabel?: string; // label aksesibilitas tombol maskot;
 }) {
   const insets = useSafeAreaInsets();
   const theme = roleTheme[tone];
@@ -45,7 +46,7 @@ export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktik
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={mascotPlus ? 'Tambah sesi' : 'Maskot ASSIST'}
+        accessibilityLabel={mascotPlus ? (mascotLabel ?? 'Tambah sesi') : 'Maskot ASSIST'}
         onPress={onMascot}
         disabled={!onMascot}
         style={({ pressed }) => [styles.mascotWrap, pressed && styles.pressed]}

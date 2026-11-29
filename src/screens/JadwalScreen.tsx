@@ -25,7 +25,7 @@ export default function JadwalScreen() {
   const { labs } = useLabs();
   const insets = useSafeAreaInsets();
   const today = useNow(60000);
-  const tone: RoleTone = role === 'ASISTEN' ? 'asisten' : 'praktikan';
+  const tone: RoleTone = role === 'ASISTEN' || role === 'ASLAB' ? 'asisten' : 'praktikan';
 
   const [selected, setSelected] = useState(() => new Date());
   const [month, setMonth] = useState(() => new Date());

@@ -1,5 +1,5 @@
 // src/screens/LabFormScreen.tsx
-// Form tambah / ubah laboratorium (redesign, khusus asisten). Mode ubah memakai ?id=<labId>.
+// Form tambah / ubah laboratorium (redesign, khusus Aslab sejak Sprint 4). Mode ubah memakai ?id=<labId>.
 // Logika (preset lab Informatika, ambil lokasi GPS, tempel koordinat Google Maps, validasi) sama seperti sprint 3.
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -17,6 +17,9 @@ import {
   RADIUS_DEFAULT,
   RADIUS_MAX,
   RADIUS_MIN,
+  TOLERANSI_DEFAULT,
+  TOLERANSI_MAX,
+  TOLERANSI_MIN,
   updateLab,
   validateLab,
 } from '../services/labService';
@@ -56,6 +59,7 @@ function Field({ label, ...props }: TextInputProps & { label: string }) {
 }
 
 const RADIUS_PRESETS = [25, 50, 100, 200];
+const TOLERANSI_PRESETS = [0, 5, 10, 15, 30];
 
 // Menerima desimal bertitik maupun berkoma ("-6,97" -> -6.97).
 function toNumber(text: string): number {
@@ -76,6 +80,8 @@ export default function LabFormScreen() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [radius, setRadius] = useState(String(RADIUS_DEFAULT));
+  const [mataKuliah, setMataKuliah] = useState('');
+  const [toleransi, setToleransi] = useState(String(TOLERANSI_DEFAULT));
 
   const [loading, setLoading] = useState(!!editingId);
   const [saving, setSaving] = useState(false);
@@ -103,6 +109,8 @@ export default function LabFormScreen() {
         setLatitude(String(lab.latitude));
         setLongitude(String(lab.longitude));
         setRadius(String(lab.radius));
+        setMataKuliah(lab.mataKuliah);
+        setToleransi(String(lab.toleransiMenit));
       })
       .catch((err) => active && setMessage(labErrorMessage(err)))
       .finally(() => active && setLoading(false));
@@ -197,8 +205,8 @@ export default function LabFormScreen() {
   }
 
   async function save() {
-    if (!currentUser || role !== 'ASISTEN') {
-      setMessage('Hanya asisten yang dapat menyimpan data laboratorium.');
+    if (!currentUser || role !== 'ASLAB') {
+      setMessage('Hanya Aslab yang dapat menyimpan data laboratorium.');
       return;
     }
     const input: LabInput = {
@@ -208,6 +216,8 @@ export default function LabFormScreen() {
       latitude: lat,
       longitude: lng,
       radius: toNumber(radius),
+      mataKuliah,
+      toleransiMenit: toNumber(toleransi),
     };
     const invalid = validateLab(input);
     if (invalid) {
@@ -274,7 +284,8 @@ export default function LabFormScreen() {
       <Section title="Identitas Lab" hint="Nama lab harus sama dengan nama ruang yang dipilih di jadwal.">
         <Field label="Nama laboratorium" value={nama} onChangeText={setNama} placeholder="Lab C" />
         {duplicate && <Text style={styles.hintError}>Nama ini sudah dipakai lab lain.</Text>}
-        <Field label="Gedung" value={gedung} onChangeText={setGedung} placeholder="Gedung E FSM" />
+        <Field label="Gedung / lokasi" value={gedung} onChangeText={setGedung} placeholder="Gedung E FSM" />
+        <Field label="Mata kuliah (opsional)" value={mataKuliah} onChangeText={setMataKuliah} placeholder="Pemrograman Web" />
         <Field label="Deskripsi (opsional)" value={deskripsi} onChangeText={setDeskripsi} placeholder="Lantai 2, sebelah ruang dosen" multiline />
       </Section>
 
@@ -368,6 +379,29 @@ export default function LabFormScreen() {
           })}
         </View>
         <Field label="Radius (meter)" value={radius} onChangeText={setRadius} keyboardType="number-pad" />
+      </Section>
+
+      <Section
+        title="Batas Toleransi Keterlambatan"
+        hint={`Praktikan yang presensi lebih dari ${toNumber(toleransi) >= 0 ? toNumber(toleransi) : 0} menit setelah jam mulai dihitung terlambat dan dikenai denda (${TOLERANSI_MIN}-${TOLERANSI_MAX} menit).`}
+      >
+        <View style={styles.chips}>
+          {TOLERANSI_PRESETS.map((value) => {
+            const active = toNumber(toleransi) === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setToleransi(String(value))}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{value} mnt</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Field label="Toleransi (menit)" value={toleransi} onChangeText={setToleransi} keyboardType="number-pad" />
       </Section>
 
       {!!message && <Text style={styles.errorBanner} accessibilityRole="alert">{message}</Text>}

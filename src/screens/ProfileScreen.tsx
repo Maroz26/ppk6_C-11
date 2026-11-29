@@ -12,7 +12,10 @@ import { color, font, layout, radius } from '../theme/tokens';
 
 export default function ProfileScreen() {
   const { currentUser, role, logout } = useApp();
-  const home = role === 'ASISTEN' ? '/asisten' : '/praktikan';
+  const isAslab = role === 'ASLAB';
+  const isStaff = role === 'ASISTEN' || isAslab; // tema oranye/lavender untuk non-praktikan
+  const home = isAslab ? '/aslab' : role === 'ASISTEN' ? '/asisten' : '/praktikan';
+  const roleLabel = isAslab ? 'Asisten laboratorium' : role === 'ASISTEN' ? 'Asisten praktikum' : 'Praktikan';
 
   function handleLogout() {
     logout();
@@ -23,7 +26,7 @@ export default function ProfileScreen() {
     { icon: 'user', label: 'Nama', value: currentUser?.nama ?? '-' },
     { icon: 'hash', label: 'NIM', value: currentUser?.nim ?? '-' },
     { icon: 'mail', label: 'Email', value: currentUser?.email ?? '-' },
-    { icon: 'award', label: 'Peran', value: role === 'ASISTEN' ? 'Asisten' : 'Praktikan' },
+    { icon: 'award', label: 'Peran', value: isAslab ? 'Aslab' : role === 'ASISTEN' ? 'Asisten' : 'Praktikan' },
   ];
 
   return (
@@ -34,7 +37,7 @@ export default function ProfileScreen() {
         <View style={styles.identity}>
           <Image source={images.mascotHead} style={styles.mascot} resizeMode="contain" />
           <Text style={styles.name} numberOfLines={2}>{currentUser?.nama ?? '-'}</Text>
-          <Text style={styles.role}>{role === 'ASISTEN' ? 'Asisten praktikum' : 'Praktikan'}</Text>
+          <Text style={styles.role}>{roleLabel}</Text>
         </View>
 
         <View style={styles.card}>
@@ -58,9 +61,10 @@ export default function ProfileScreen() {
       </ScrollView>
       <BottomNav
         active="profile"
-        tone={role === 'ASISTEN' ? 'asisten' : 'praktikan'}
-        mascotPlus={role === 'ASISTEN'}
-        onMascot={role === 'ASISTEN' ? () => router.push('/sesi/form') : undefined}
+        tone={isStaff ? 'asisten' : 'praktikan'}
+        mascotPlus={isStaff}
+        mascotLabel={isAslab ? 'Tambah lab' : undefined}
+        onMascot={isAslab ? () => router.push('/lab/form') : role === 'ASISTEN' ? () => router.push('/sesi/form') : undefined}
         onHome={() => router.replace(home)}
         onProfile={() => {}}
       />
