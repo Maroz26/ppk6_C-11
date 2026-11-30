@@ -38,6 +38,23 @@ import { labErrorMessage } from '../services/labService';
 import { color, font, radius as r, shadow } from '../theme/tokens';
 import { LabMemberRole } from '../types';
 
+const FALLBACK_MODES: Record<BulkMode, { label: string; hint: string }> = {
+  lab: {
+    label: 'Lab',
+    hint: 'Isi data laboratorium praktikum lalu unggah atau tambah manual.',
+  },
+  praktikan: {
+    label: 'Praktikan',
+    hint: 'Hubungkan akun praktikan ke laboratorium menggunakan NIM dan nama lab.',
+  },
+  asprak: {
+    label: 'Asprak',
+    hint: 'Hubungkan akun asisten praktikum ke laboratorium menggunakan NIM dan nama lab.',
+  },
+};
+
+const FALLBACK_MODE_ORDER: BulkMode[] = ['lab', 'praktikan', 'asprak'];
+
 function parseMode(value: unknown): BulkMode {
   return value === 'praktikan' || value === 'asprak' ? value : 'lab';
 }
@@ -70,13 +87,15 @@ function MiniField({ label, invalid, ...props }: TextInputProps & { label: strin
 
 export default function BulkInsertScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
-  const { currentUser, role } = useApp();
+  const { currentUser, role } = useApp() ?? {};
   const isAslab = role === 'ASLAB';
-  const { labs } = useLabs();
-  const { members } = useLabMembers(isAslab);
+  const { labs = [] } = useLabs() ?? {};
+  const { members = [] } = useLabMembers(isAslab) ?? {};
 
-  const [mode, setMode] = useState<BulkMode>(parseMode(params.mode));
-  const def = BULK_MODES[mode];
+  const [mode, setMode] = useState<BulkMode>(parseMode(params?.mode));
+  const modes = BULK_MODES ?? FALLBACK_MODES;
+  const modeOrder = BULK_MODE_ORDER ?? FALLBACK_MODE_ORDER;
+  const def = modes[mode] ?? FALLBACK_MODES[mode];
   const peran: LabMemberRole = mode === 'asprak' ? 'ASPRAK' : 'PRAKTIKAN';
   const isMember = mode !== 'lab';
 
@@ -109,24 +128,32 @@ export default function BulkInsertScreen() {
     let active = true;
     setCandidatesReady(false);
     setCandidatesError('');
-    loadCandidates(peran)
-      .then((list) => {
-        if (!active) return;
-        setCandidates(list);
-        setCandidatesReady(true);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setCandidatesError(labErrorMessage(err));
-      });
+    if (typeof loadCandidates === 'function') {
+      loadCandidates(peran)
+        .then((list) => {
+          if (!active) return;
+          setCandidates(list ?? []);
+          setCandidatesReady(true);
+        })
+        .catch((err) => {
+          if (!active) return;
+          setCandidatesError(labErrorMessage(err));
+        });
+    }
     return () => {
       active = false;
     };
   }, [isAslab, mode, peran]);
 
-  const labChecks = useMemo(() => checkLabDrafts(labDrafts, labs), [labDrafts, labs]);
+  const labChecks = useMemo(
+    () => (typeof checkLabDrafts === 'function' ? checkLabDrafts(labDrafts, labs) : {}) ?? {},
+    [labDrafts, labs],
+  );
   const memberChecks = useMemo(
-    () => checkMemberDrafts(memberDrafts, peran, { labs, candidates, members }),
+    () =>
+      (typeof checkMemberDrafts === 'function'
+        ? checkMemberDrafts(memberDrafts, peran, { labs, candidates, members })
+        : {}) ?? {},
     [memberDrafts, peran, labs, candidates, members],
   );
 
@@ -138,7 +165,7 @@ export default function BulkInsertScreen() {
   };
 
   const accepted = drafts.filter((d) => d.decision === 'ACCEPT');
-  const ready = readyKeys(checks, drafts);
+  const ready = (typeof readyKeys === 'function' ? readyKeys(checks, drafts) : []) ?? [];
   const problemCount = accepted.length - ready.length;
   const waitingAccounts = isMember && !candidatesReady;
   const canSave = isAslab && !saving && !waitingAccounts && ready.length > 0 && problemCount === 0;
@@ -183,7 +210,7 @@ export default function BulkInsertScreen() {
 
   // Ekspor data yang saat ini tersimpan di Firestore (labs / labMembers), kolom sama dengan template.
   const exportCount = useMemo(
-    () => countExport(mode, { labs, members, accounts: candidates }),
+    () => (typeof countExport === 'function' ? countExport(mode, { labs, members, accounts: candidates }) : 0),
     [mode, labs, members, candidates],
   );
   const exportWaiting = isMember && !candidatesReady; // daftar akun belum termuat
@@ -269,7 +296,7 @@ export default function BulkInsertScreen() {
       }
     >
       <View style={styles.chips} accessibilityRole="tablist">
-        {BULK_MODE_ORDER.map((value) => {
+        {modeOrder.map((value) => {
           const active = value === mode;
           return (
             <Pressable
@@ -279,7 +306,9 @@ export default function BulkInsertScreen() {
               onPress={() => setMode(value)}
               style={[styles.chip, active && styles.chipActive]}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{BULK_MODES[value].label}</Text>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {modes[value]?.label ?? value}
+              </Text>
             </Pressable>
           );
         })}
