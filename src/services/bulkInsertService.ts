@@ -7,7 +7,6 @@ import {
   doc,
   getDocs,
   query,
-  serverTimestamp,
   where,
   writeBatch,
 } from '@react-native-firebase/firestore';
@@ -16,7 +15,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as XLSX from 'xlsx';
 import { db } from '../config/firebase';
-import { Lab, LabMember, LabMemberRole } from '../types';
+import { COLLECTIONS, Lab, LabMember, LabMemberRole } from '../types';
 import {
   Matrix,
   matrixToRows,
@@ -24,6 +23,7 @@ import {
   toCsv,
   toNumber,
 } from '../utils/bulkTable';
+import { memberDocId } from './labService';
 
 export type BulkMode = 'lab' | 'praktikan' | 'asprak';
 export type TemplateFormat = 'csv' | 'xlsx';
@@ -119,9 +119,6 @@ let seq = 0;
 const nextKey = (prefix: string) => `${prefix}_${Date.now()}_${++seq}`;
 const norm = (s: string) => s.trim().toLowerCase();
 
-const resolveAsistenRole = (peran: LabMemberRole | string): string =>
-  peran === 'ASPRAK' || peran === 'ASISTEN' ? 'ASISTEN' : 'PRAKTIKAN';
-
 export function emptyLabDraft(): LabDraft {
   return {
     key: nextKey('lab'),
@@ -148,9 +145,10 @@ export function emptyMemberDraft(): MemberDraft {
   };
 }
 
+// Di koleksi users, akun asisten memakai role: "ASISTEN", sedangkan di labMembers memakai peran: "ASPRAK".
 export async function loadCandidates(peran: LabMemberRole): Promise<Candidate[]> {
-  const targetRole = resolveAsistenRole(peran);
-  const q = query(collection(db, 'users'), where('role', '==', targetRole));
+  const userRoles = peran === 'ASPRAK' ? ['ASISTEN', 'ASPRAK'] : ['PRAKTIKAN'];
+  const q = query(collection(db, COLLECTIONS.users), where('role', 'in', userRoles));
   const snap = await getDocs(q);
   return snap.docs.map((d) => {
     const data = d.data() as Record<string, unknown>;
@@ -203,8 +201,6 @@ export function checkMemberDrafts(
   peran: LabMemberRole,
   ctx: { labs: Lab[]; candidates: Candidate[]; members: LabMember[] },
 ): Record<string, { errors: string[]; user?: Candidate; lab?: Lab }> {
-  const targetRole = resolveAsistenRole(peran);
-
   const byNim = new Map<string, Candidate>();
   ctx.candidates.forEach((c) => {
     if (c.nim) byNim.set(norm(c.nim), c);
@@ -217,7 +213,7 @@ export function checkMemberDrafts(
 
   const existingPairs = new Set(
     ctx.members
-      .filter((m) => resolveAsistenRole(m.peran) === targetRole)
+      .filter((m) => m.peran === peran)
       .map((m) => `${m.uid}::${m.labId}`),
   );
 
@@ -241,7 +237,7 @@ export function checkMemberDrafts(
     const lab = labKey ? byLabName.get(labKey) : undefined;
 
     if (!nimKey) errors.push('NIM wajib diisi.');
-    else if (!user) errors.push(`Akun ${targetRole === 'ASISTEN' ? 'asprak' : 'praktikan'} dengan NIM "${d.nim}" tidak ditemukan.`);
+    else if (!user) errors.push(`Akun ${peran === 'ASPRAK' ? 'asprak' : 'praktikan'} dengan NIM "${d.nim}" tidak ditemukan.`);
 
     if (!labKey) errors.push('Nama lab wajib diisi.');
     else if (!lab) errors.push(`Lab "${d.namaLab}" tidak ditemukan.`);
@@ -372,19 +368,20 @@ export async function saveLabDrafts(
   const checks = checkLabDrafts(drafts, existingLabs);
   const valid = drafts.filter((d) => d.decision === 'ACCEPT' && (checks[d.key]?.length ?? 0) === 0);
   const skipped = drafts.length - valid.length;
+  const now = new Date().toISOString();
 
   for (const d of valid) {
-    await addDoc(collection(db, 'labs'), {
+    await addDoc(collection(db, COLLECTIONS.labs), {
       mataKuliah: d.mataKuliah.trim(),
       nama: d.nama.trim(),
       gedung: d.gedung.trim(),
       latitude: toNumber(d.latitude),
       longitude: toNumber(d.longitude),
-      radius: toNumber(d.radius),
-      toleransiMenit: toNumber(d.toleransi),
+      radius: Math.round(toNumber(d.radius)),
+      toleransiMenit: Math.round(toNumber(d.toleransi)),
       deskripsi: d.deskripsi.trim(),
-      dibuatOleh: actorUid,
-      dibuatPada: serverTimestamp(),
+      diperbaruiOleh: actorUid,
+      diperbaruiPada: now,
     });
   }
   return { saved: valid.length, skipped };
@@ -396,25 +393,25 @@ export async function saveMemberDrafts(
   ctx: { labs: Lab[]; candidates: Candidate[]; members: LabMember[] },
   actorUid: string,
 ): Promise<{ saved: number; skipped: number }> {
-  const targetRole = resolveAsistenRole(peran);
   const checks = checkMemberDrafts(drafts, peran, ctx);
   const valid = drafts.filter((d) => d.decision === 'ACCEPT' && (checks[d.key]?.errors.length ?? 0) === 0);
   const skipped = drafts.length - valid.length;
+  const now = new Date().toISOString();
 
   const batch = writeBatch(db);
   valid.forEach((d) => {
     const info = checks[d.key];
     if (!info?.user || !info?.lab) return;
-    const ref = doc(collection(db, 'labMembers'));
+    const ref = doc(db, COLLECTIONS.labMembers, memberDocId(info.lab.id, info.user.uid));
     batch.set(ref, {
       labId: info.lab.id,
       uid: info.user.uid,
       nim: info.user.nim,
       nama: info.user.nama,
-      peran: targetRole,
+      peran,
       mataKuliah: d.mataKuliah.trim() || info.lab.mataKuliah || '',
       ditambahkanOleh: actorUid,
-      ditambahkanPada: serverTimestamp(),
+      ditambahkanPada: now,
     });
   });
   if (valid.length > 0) await batch.commit();
@@ -505,16 +502,11 @@ export async function shareTemplate(mode: BulkMode, format: TemplateFormat): Pro
 
 // ===== Ekspor data yang tersimpan di Firestore =====
 // Kolom sama persis dengan template, jadi hasil ekspor bisa diedit lalu diunggah lagi.
-//  - Tab Lab       : semua dokumen di koleksi labs.
-//  - Tab Praktikan : SEMUA akun praktikan di koleksi users. Yang sudah masuk lab terisi nama_lab-nya,
-//                    yang belum dibiarkan kosong supaya tinggal diisi lalu diunggah (alur "insert praktikan ke lab").
-//  - Tab Asprak    : sama, untuk akun asprak.
-// (Mengunggah ulang baris yang sudah ada akan ditandai "sudah terdaftar"/"sudah dipakai".)
 
 export type ExportData = {
   labs: Lab[];
   members: LabMember[];
-  accounts?: Candidate[]; // akun dari users (hasil loadCandidates) untuk tab Praktikan/Asprak
+  accounts?: Candidate[];
 };
 
 export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
@@ -535,11 +527,11 @@ export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
     ];
   }
 
-  const targetRole = mode === 'asprak' ? 'ASISTEN' : 'PRAKTIKAN';
+  const peran: LabMemberRole = mode === 'asprak' ? 'ASPRAK' : 'PRAKTIKAN';
   const labName = new Map(data.labs.map((l) => [l.id, l.nama]));
   const byUid = new Map<string, LabMember[]>();
   data.members
-    .filter((m) => resolveAsistenRole(m.peran) === targetRole)
+    .filter((m) => m.peran === peran)
     .forEach((m) => byUid.set(m.uid, [...(byUid.get(m.uid) ?? []), m]));
 
   const rows: string[][] = [];
@@ -549,13 +541,11 @@ export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
       memberships.forEach((m) => rows.push([a.nim, a.nama, labName.get(m.labId) ?? '', m.mataKuliah]));
       byUid.delete(a.uid);
     } else {
-      rows.push([a.nim, a.nama, '', '']); // belum masuk lab mana pun
+      rows.push([a.nim, a.nama, '', '']);
     }
   });
-  // Anggota yang akunnya tidak ada di daftar akun (mis. daftar akun belum termuat) tetap diikutkan.
   byUid.forEach((list) => list.forEach((m) => rows.push([m.nim, m.nama, labName.get(m.labId) ?? '', m.mataKuliah])));
 
-  // Yang sudah punya lab di atas (per nama lab), yang belum punya lab di bawah; lalu urut nama.
   rows.sort(
     (x, y) =>
       Number(!x[2]) - Number(!y[2]) || x[2].localeCompare(y[2]) || x[1].localeCompare(y[1]),
