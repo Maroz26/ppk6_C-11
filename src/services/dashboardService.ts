@@ -1,6 +1,6 @@
 // src/services/dashboardService.ts
 // Bacaan tambahan untuk dashboard Aslab: riwayat tagihan denda.
-// Koleksi tagihan dibuat & dikelola Programmer 2 (billingService) dan Programmer 3 (webhook Midtrans).
+// Koleksi tagihan (fines) dibuat & dikelola Programmer 2 (billingService) dan Programmer 3 (webhook Midtrans).
 // Di sini HANYA dibaca. Pembacaan sengaja longgar (nama field alternatif, Timestamp atau ISO)
 // supaya tidak crash kalau skema final sedikit berbeda. Kalau nama koleksinya berubah,
 // cukup ubah DENDA_COLLECTION di bawah.
@@ -8,7 +8,7 @@ import { collection, onSnapshot } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
 import { DendaItem } from '../utils/aslabDashboard';
 
-export const DENDA_COLLECTION = 'denda';
+export const DENDA_COLLECTION = 'fines'; // sesuai koleksi di Firestore (dibuat tim Denda/Payment)
 
 type Unsubscribe = () => void;
 
@@ -39,6 +39,9 @@ function toDenda(snapshot: { id: string; data: () => unknown }): DendaItem {
     labId: first(d, ['labId']) ? text(d.labId) : null,
     sessionId: text(first(d, ['sessionId', 'sesiId'])),
     dibuatPada: toDate(first(d, ['dibuatPada', 'createdAt', 'tanggalTagihan', 'waktu'])),
+    praktikum: text(d.praktikum) || undefined,
+    pertemuan: d.pertemuan != null && Number.isFinite(Number(d.pertemuan)) ? Number(d.pertemuan) : undefined,
+    menitTerlambat: d.menitTerlambat != null && Number.isFinite(Number(d.menitTerlambat)) ? Number(d.menitTerlambat) : undefined,
   };
 }
 

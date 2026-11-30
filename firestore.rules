@@ -125,7 +125,7 @@ service cloud.firestore {
     // Tagihan denda (Programmer 2 & 3). Aturan lengkapnya mereka yang menulis;
     // blok ini hanya memastikan Aslab dapat membaca untuk dashboard.
     // Gabungkan dengan aturan denda dari branch mereka saat merge.
-    match /denda/{dendaId} {
+    match /fines/{fineId} {
       allow read: if isAslab()
         || (signedIn() && resource.data.get('praktikanId', '') == request.auth.uid);
     }

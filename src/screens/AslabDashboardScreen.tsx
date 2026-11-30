@@ -229,6 +229,15 @@ export default function AslabDashboardScreen() {
                     {formatRupiah(d.nominal)}
                     {d.dibuatPada ? ` · ${tanggalPendek(d.dibuatPada)}` : ''}
                   </Text>
+                  {(!!d.praktikum || d.menitTerlambat != null) && (
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {[
+                        d.praktikum,
+                        d.pertemuan ? `Pertemuan ${d.pertemuan}` : '',
+                        d.menitTerlambat != null ? `terlambat ${d.menitTerlambat} mnt` : '',
+                      ].filter(Boolean).join(' · ')}
+                    </Text>
+                  )}
                 </View>
                 <StatusPill label={dendaLabel(d.status)} tone={dendaTone(d.status)} />
               </View>

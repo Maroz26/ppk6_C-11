@@ -20,6 +20,7 @@ import {
   Candidate,
   checkLabDrafts,
   checkMemberDrafts,
+  exportCount as countExport,
   emptyLabDraft,
   emptyMemberDraft,
   LabDraft,
@@ -29,6 +30,7 @@ import {
   readyKeys,
   saveLabDrafts,
   saveMemberDrafts,
+  shareExport,
   shareTemplate,
   TemplateFormat,
 } from '../services/bulkInsertService';
@@ -85,6 +87,7 @@ export default function BulkInsertScreen() {
   const [error, setError] = useState('');
   const [reading, setReading] = useState(false);
   const [sharing, setSharing] = useState<TemplateFormat | null>(null);
+  const [exporting, setExporting] = useState<TemplateFormat | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Daftar akun untuk mencocokkan NIM (hanya untuk mode praktikan/asprak).
@@ -175,6 +178,25 @@ export default function BulkInsertScreen() {
       setError(err instanceof Error ? err.message : 'Template tidak dapat dibuat. Coba lagi.');
     } finally {
       setSharing(null);
+    }
+  }
+
+  // Ekspor data yang saat ini tersimpan di Firestore (labs / labMembers), kolom sama dengan template.
+  const exportCount = useMemo(
+    () => countExport(mode, { labs, members, accounts: candidates }),
+    [mode, labs, members, candidates],
+  );
+  const exportWaiting = isMember && !candidatesReady; // daftar akun belum termuat
+
+  async function exportData(format: TemplateFormat) {
+    setExporting(format);
+    setError('');
+    try {
+      await shareExport(mode, format, { labs, members, accounts: candidates });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Data tidak dapat diekspor. Coba lagi.');
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -283,6 +305,35 @@ export default function BulkInsertScreen() {
           ))}
         </View>
         <Text style={styles.muted}>Baris contoh di template hanya contoh. Hapus atau tolak saat pratinjau.</Text>
+
+        <Text style={styles.subTitle}>Ekspor data tersimpan ({exportCount} baris)</Text>
+        <Text style={styles.muted}>
+          {isMember
+            ? 'Berisi semua akun terdaftar. Kolom nama_lab kosong untuk yang belum masuk lab: isi lalu unggah kembali.'
+            : 'Diambil langsung dari Firestore dengan kolom yang sama seperti template.'}
+        </Text>
+        <View style={styles.row}>
+          {(['csv', 'xlsx'] as TemplateFormat[]).map((format) => {
+            const disabled = exporting !== null || exportWaiting || exportCount === 0;
+            return (
+              <Pressable
+                key={format}
+                accessibilityRole="button"
+                accessibilityState={{ disabled }}
+                disabled={disabled}
+                onPress={() => exportData(format)}
+                style={({ pressed }) => [styles.outline, styles.flex, (pressed || disabled) && styles.pressed]}
+              >
+                {exporting === format ? (
+                  <ActivityIndicator color={color.purpleInk} />
+                ) : (
+                  <Feather name="share" size={16} color={color.purpleInk} />
+                )}
+                <Text style={styles.outlineText}>Ekspor {format.toUpperCase()}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </Section>
 
       <Section title="2. Unggah atau Isi Manual" hint="Unggah file yang sudah diisi, atau tambah satu baris untuk insert satuan.">
@@ -522,6 +573,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   cardTitle: { fontFamily: font.display, fontSize: 20, color: color.ink },
+  subTitle: { fontFamily: font.semibold, fontSize: 14, color: color.ink, marginTop: 6 },
   muted: { fontFamily: font.regular, fontSize: 13, lineHeight: 19, color: color.muted },
 
   chips: { flexDirection: 'row', gap: 8 },

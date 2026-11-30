@@ -43,6 +43,10 @@ export type DendaItem = {
   labId: string | null;
   sessionId: string;
   dibuatPada: Date | null;
+  // Opsional: ada di koleksi fines, dipakai untuk keterangan tambahan di dashboard.
+  praktikum?: string;
+  pertemuan?: number;
+  menitTerlambat?: number;
 };
 
 export function dendaTone(status: string): DendaTone {

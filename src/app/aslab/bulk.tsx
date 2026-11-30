@@ -1,3 +1,3 @@
-import LabManagementScreen from '../../screens/LabManagementScreen';
+import BulkInsertScreen from '../../screens/BulkInsertScreen';
 
-export default LabManagementScreen;
+export default BulkInsertScreen;
