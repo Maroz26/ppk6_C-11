@@ -119,6 +119,9 @@ let seq = 0;
 const nextKey = (prefix: string) => `${prefix}_${Date.now()}_${++seq}`;
 const norm = (s: string) => s.trim().toLowerCase();
 
+const resolveAsistenRole = (peran: LabMemberRole | string): string =>
+  peran === 'ASPRAK' || peran === 'ASISTEN' ? 'ASISTEN' : 'PRAKTIKAN';
+
 export function emptyLabDraft(): LabDraft {
   return {
     key: nextKey('lab'),
@@ -146,7 +149,8 @@ export function emptyMemberDraft(): MemberDraft {
 }
 
 export async function loadCandidates(peran: LabMemberRole): Promise<Candidate[]> {
-  const q = query(collection(db, 'users'), where('role', '==', peran));
+  const targetRole = resolveAsistenRole(peran);
+  const q = query(collection(db, 'users'), where('role', '==', targetRole));
   const snap = await getDocs(q);
   return snap.docs.map((d) => {
     const data = d.data() as Record<string, unknown>;
@@ -199,6 +203,8 @@ export function checkMemberDrafts(
   peran: LabMemberRole,
   ctx: { labs: Lab[]; candidates: Candidate[]; members: LabMember[] },
 ): Record<string, { errors: string[]; user?: Candidate; lab?: Lab }> {
+  const targetRole = resolveAsistenRole(peran);
+
   const byNim = new Map<string, Candidate>();
   ctx.candidates.forEach((c) => {
     if (c.nim) byNim.set(norm(c.nim), c);
@@ -211,7 +217,7 @@ export function checkMemberDrafts(
 
   const existingPairs = new Set(
     ctx.members
-      .filter((m) => m.peran === peran)
+      .filter((m) => resolveAsistenRole(m.peran) === targetRole)
       .map((m) => `${m.uid}::${m.labId}`),
   );
 
@@ -235,7 +241,7 @@ export function checkMemberDrafts(
     const lab = labKey ? byLabName.get(labKey) : undefined;
 
     if (!nimKey) errors.push('NIM wajib diisi.');
-    else if (!user) errors.push(`Akun ${peran === 'ASPRAK' ? 'asprak' : 'praktikan'} dengan NIM "${d.nim}" tidak ditemukan.`);
+    else if (!user) errors.push(`Akun ${targetRole === 'ASISTEN' ? 'asprak' : 'praktikan'} dengan NIM "${d.nim}" tidak ditemukan.`);
 
     if (!labKey) errors.push('Nama lab wajib diisi.');
     else if (!lab) errors.push(`Lab "${d.namaLab}" tidak ditemukan.`);
@@ -390,6 +396,7 @@ export async function saveMemberDrafts(
   ctx: { labs: Lab[]; candidates: Candidate[]; members: LabMember[] },
   actorUid: string,
 ): Promise<{ saved: number; skipped: number }> {
+  const targetRole = resolveAsistenRole(peran);
   const checks = checkMemberDrafts(drafts, peran, ctx);
   const valid = drafts.filter((d) => d.decision === 'ACCEPT' && (checks[d.key]?.errors.length ?? 0) === 0);
   const skipped = drafts.length - valid.length;
@@ -404,7 +411,7 @@ export async function saveMemberDrafts(
       uid: info.user.uid,
       nim: info.user.nim,
       nama: info.user.nama,
-      peran,
+      peran: targetRole,
       mataKuliah: d.mataKuliah.trim() || info.lab.mataKuliah || '',
       ditambahkanOleh: actorUid,
       ditambahkanPada: serverTimestamp(),
@@ -528,11 +535,11 @@ export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
     ];
   }
 
-  const peran: LabMemberRole = mode === 'asprak' ? 'ASPRAK' : 'PRAKTIKAN';
+  const targetRole = mode === 'asprak' ? 'ASISTEN' : 'PRAKTIKAN';
   const labName = new Map(data.labs.map((l) => [l.id, l.nama]));
   const byUid = new Map<string, LabMember[]>();
   data.members
-    .filter((m) => m.peran === peran)
+    .filter((m) => resolveAsistenRole(m.peran) === targetRole)
     .forEach((m) => byUid.set(m.uid, [...(byUid.get(m.uid) ?? []), m]));
 
   const rows: string[][] = [];
