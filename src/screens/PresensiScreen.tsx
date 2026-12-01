@@ -12,6 +12,7 @@ import { useApp } from '../context/AppContext';
 import { useMyAttendances } from '../hooks/useAttendanceData';
 import { useLabs } from '../hooks/useLabs';
 import { submitAttendance } from '../services/attendanceService';
+import { formatRupiah, getLabGraceMinutes } from '../services/denda/billingService';
 import { findLabForSession } from '../services/labService';
 import {
   DeviceLocation,
@@ -21,9 +22,10 @@ import {
   resolveActionLabel,
   resolveLocationProblem,
 } from '../services/locationService';
+import { listenPermissionsByPraktikan, PermissionRecord } from '../services/permissionService';
 import { images } from '../theme/assets';
 import { color, font, radius, sessionStatusColor } from '../theme/tokens';
-import { Attendance } from '../types';
+import { Attendance, Fine } from '../types';
 import { formatJamDetik, formatTanggal } from '../utils/formatTime';
 import { distanceMeters, formatDistance, isWithinRadius } from '../utils/geo';
 
@@ -31,6 +33,7 @@ const ATTENDANCE_ERROR_MESSAGES = {
   SESI_BELUM_DIBUKA: 'Sesi belum dibuka oleh asisten.',
   SESI_DITUTUP: 'Sesi sudah ditutup.',
   SUDAH_PRESENSI: 'Kamu sudah presensi pada sesi ini.',
+  SUDAH_IZIN: 'Izinmu sudah diterima. Status tercatat tidak hadir dengan izin dan bebas denda.',
   LUAR_RADIUS: 'Kamu berada di luar radius laboratorium.',
   LOKASI_TIDAK_VALID: 'Lokasi laboratorium belum diatur asisten. Hubungi asisten.',
 } as const;
@@ -50,11 +53,20 @@ export default function PresensiScreen() {
   const lab = session ? findLabForSession(session, labs) : undefined;
   const myRecord = mine.find((a) => a.sessionId === id);
 
+  const [permissions, setPermissions] = useState<PermissionRecord[]>([]);
   const [check, setCheck] = useState<CheckState>({ phase: 'checking' });
   const [catatan, setCatatan] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [record, setRecord] = useState<Attendance | null>(null);
+  const [fineCreated, setFineCreated] = useState<Fine | null>(null);
+
+  useEffect(() => {
+    if (!currentUser?.id) return undefined;
+    return listenPermissionsByPraktikan(currentUser.id, setPermissions);
+  }, [currentUser?.id]);
+
+  const approvedPermission = permissions.find((p) => p.sessionId === id && p.status === 'DITERIMA');
 
   const runCheck = useCallback(async () => {
     setCheck({ phase: 'checking' });
@@ -97,7 +109,7 @@ export default function PresensiScreen() {
     );
   }
 
-  const canSubmit = !myRecord && session.status === 'DIBUKA' && !!lab && check.phase === 'ok' && check.inRadius;
+  const canSubmit = !myRecord && !approvedPermission && session.status === 'DIBUKA' && !!lab && check.phase === 'ok' && check.inRadius;
 
   async function handleSubmit() {
     if (!session || !currentUser || submitting || check.phase !== 'ok') return;
@@ -107,11 +119,13 @@ export default function PresensiScreen() {
       const result = await submitAttendance(session, currentUser, catatan.trim(), lab ?? null, check.coords);
       if (result.ok) {
         setRecord(result.record);
+        setFineCreated(result.fine ?? null);
         setCatatan('');
       } else {
         setSubmitError(ATTENDANCE_ERROR_MESSAGES[result.reason]);
       }
-    } catch {
+    } catch (err: unknown) {
+      console.error('Submit attendance error:', err);
       setSubmitError('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
     } finally {
       setSubmitting(false);
@@ -144,6 +158,9 @@ export default function PresensiScreen() {
         <Text style={styles.body}>
           {formatTanggal(session.tanggal)} · {session.jamMulai} - {session.jamSelesai} · Kelas {session.kelas}
         </Text>
+        <Text style={styles.hintLeft}>
+          Toleransi keterlambatan: {getLabGraceMinutes(lab)} menit setelah {session.jamMulai}
+        </Text>
       </View>
 
       <OrangePanel title="Lokasi Kamu">
@@ -158,6 +175,11 @@ export default function PresensiScreen() {
           <View style={styles.flex}>
             {check.phase === 'ok' && lab && <Text style={[styles.distance, { color: loc.tint }]}>{loc.big}</Text>}
             <Text style={styles.body} accessibilityLiveRegion="polite">{loc.text}</Text>
+            {check.phase === 'ok' && (
+              <Text style={styles.hintLeft}>
+                GPS terdeteksi: {check.coords.latitude.toFixed(6)}, {check.coords.longitude.toFixed(6)}
+              </Text>
+            )}
           </View>
         </View>
 
@@ -180,12 +202,24 @@ export default function PresensiScreen() {
       <View style={styles.card}>
         {loadingMine ? (
           <ActivityIndicator color={color.plum} />
+        ) : approvedPermission ? (
+          <View style={styles.row}>
+            <View style={[styles.circleSmall, { backgroundColor: color.warningSoft }]}>
+              <Feather name="file-text" size={20} color={color.warning} />
+            </View>
+            <Text style={[styles.body, styles.flex]}>
+              Izinmu sudah diterima Asprak. Kamu tercatat tidak hadir dengan izin dan bebas denda.
+            </Text>
+          </View>
         ) : myRecord ? (
           <View style={styles.row}>
             <View style={[styles.circleSmall, { backgroundColor: color.successSoft }]}>
               <Feather name="check" size={20} color={color.success} />
             </View>
-            <Text style={[styles.body, styles.flex]}>Kamu sudah presensi pukul {formatJamDetik(myRecord.waktu)}.</Text>
+            <Text style={[styles.body, styles.flex]}>
+              Kamu sudah presensi pukul {formatJamDetik(myRecord.waktu)}
+              {myRecord.terlambat ? ` (terlambat ${myRecord.menitTerlambat ?? 1} menit)` : ''}.
+            </Text>
           </View>
         ) : (
           <>
@@ -234,10 +268,21 @@ export default function PresensiScreen() {
                 </Text>
               </View>
             )}
+            {fineCreated && (
+              <View style={styles.fineBox}>
+                <Text style={styles.fineTitle}>
+                  Terlambat {fineCreated.menitTerlambat} menit
+                </Text>
+                <Text style={styles.fineText}>
+                  Tagihan denda {formatRupiah(fineCreated.nominal)} dibuat otomatis. Kehadiranmu tetap tercatat Hadir.
+                </Text>
+              </View>
+            )}
             <Pressable
               accessibilityRole="button"
               onPress={() => {
                 setRecord(null);
+                setFineCreated(null);
                 router.back();
               }}
               style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
@@ -270,6 +315,17 @@ const styles = StyleSheet.create({
   body: { fontFamily: font.regular, fontSize: 14, lineHeight: 21, color: color.inkSoft },
   label: { fontFamily: font.medium, fontSize: 14, color: color.ink },
   hint: { fontFamily: font.regular, fontSize: 12, lineHeight: 18, color: color.muted, textAlign: 'center' },
+  hintLeft: { fontFamily: font.medium, fontSize: 12, lineHeight: 18, color: color.purpleInk },
+  fineBox: {
+    alignSelf: 'stretch',
+    backgroundColor: color.dangerSoft,
+    borderRadius: radius.input,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 2,
+  },
+  fineTitle: { fontFamily: font.semibold, fontSize: 13, color: color.danger, textAlign: 'center' },
+  fineText: { fontFamily: font.regular, fontSize: 12, lineHeight: 17, color: color.inkSoft, textAlign: 'center' },
 
   locRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   circle: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },

@@ -1,15 +1,21 @@
 // src/services/sessionControlService.ts
 // Buka/tutup sesi langsung ke Firestore (koleksi sessions).
-// Daftar sesi dan detail realtime ada di scheduleService
-// (listenSessionsForUser, listenSessionById) dan AppContext.
+// Mendukung validasi cakupan lab Asprak agar hanya bisa mengontrol sesi pada lab miliknya.
 import { doc, getDoc, updateDoc } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
-import { COLLECTIONS, Session, SessionStatus } from '../types';
+import { COLLECTIONS, Lab, Session, SessionStatus } from '../types';
+import { isSessionInLabs } from './denda/dendaCore';
+
+export type SessionControlScope = {
+  allowedLabIds: ReadonlySet<string>;
+  labs: readonly Pick<Lab, 'id' | 'nama'>[];
+};
 
 export const setSessionStatus = async (
   sessionId: string,
   status: Extract<SessionStatus, 'DIBUKA' | 'DITUTUP'>,
   actorUid: string,
+  scope?: SessionControlScope,
 ) => {
   if (!actorUid.trim()) throw new Error('Identitas asisten tidak tersedia.');
 
@@ -17,7 +23,12 @@ export const setSessionStatus = async (
   const snapshot = await getDoc(ref);
   if (!snapshot.exists()) throw new Error('Sesi tidak ditemukan.');
 
-  const current = (snapshot.data() as Pick<Session, 'status'>).status;
+  const sessionData = snapshot.data() as Session;
+  if (scope && !isSessionInLabs(sessionData, scope.labs, scope.allowedLabIds)) {
+    throw new Error('Kamu hanya dapat membuka atau menutup sesi pada laboratorium yang menjadi tanggung jawabmu.');
+  }
+
+  const current = sessionData.status;
   if (status === 'DIBUKA' && current !== 'BELUM_DIBUKA') {
     throw new Error('Sesi hanya dapat dibuka dari status Belum Dibuka.');
   }

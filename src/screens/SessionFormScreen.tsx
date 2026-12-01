@@ -22,19 +22,19 @@ import { BackHeader } from '../components/ui/BackHeader';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Hills } from '../components/ui/Hills';
 import { useApp } from '../context/AppContext';
-import { useLabs } from '../hooks/useLabs';
+import { useAsprakScope } from '../hooks/useAsprakScope';
+import { isSessionInAsprakScope } from '../services/asprakService';
 import { findLabForSession } from '../services/labService';
 import {
   createSession,
   deleteSession,
-  listenPraktikanList,
   scheduleErrorMessage,
   SessionInput,
   updateSession,
   validateSession,
 } from '../services/scheduleService';
 import { color, font, radius } from '../theme/tokens';
-import { Lab, User } from '../types';
+import { Lab } from '../types';
 import { calendarWeeks, isSameDay, namaBulanTahun, toIsoDate } from '../utils/dateId';
 import { formatTanggal } from '../utils/formatTime';
 
@@ -174,8 +174,7 @@ function OptionSheet({ visible, title, options, value, onSelect, onClose }: {
   );
 }
 
-// Pilihan ruang dari koleksi labs. Tidak ada isian bebas supaya setiap sesi
-// punya titik koordinat dan radius untuk validasi presensi.
+// Pilihan ruang dibatasi pada lab tanggung jawab Asprak (dikelola Aslab).
 function LabSheet({ visible, labs, loading, error, value, onSelect, onClose }: {
   visible: boolean;
   labs: Lab[];
@@ -185,19 +184,16 @@ function LabSheet({ visible, labs, loading, error, value, onSelect, onClose }: {
   onSelect: (lab: Lab) => void;
   onClose: () => void;
 }) {
-  function openLabManager() {
-    onClose();
-    router.push('/asisten/lab');
-  }
-
   return (
-    <Sheet visible={visible} title="Pilih ruangan" onClose={onClose}>
+    <Sheet visible={visible} title="Pilih ruangan lab kamu" onClose={onClose}>
       {loading ? (
         <Text style={styles.helper}>Memuat daftar laboratorium...</Text>
       ) : error ? (
         <Text style={styles.error} accessibilityRole="alert">{error}</Text>
       ) : labs.length === 0 ? (
-        <Text style={styles.helper}>Belum ada laboratorium. Tambahkan lokasi laboratorium terlebih dahulu.</Text>
+        <Text style={styles.helper}>
+          Belum ada laboratorium yang ditugaskan untukmu. Hubungi Aslab untuk penugasan lab.
+        </Text>
       ) : (
         <ScrollView style={styles.sheetList} keyboardShouldPersistTaps="handled">
           {labs.map((lab) => (
@@ -220,13 +216,6 @@ function LabSheet({ visible, labs, loading, error, value, onSelect, onClose }: {
           ))}
         </ScrollView>
       )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={openLabManager}
-        style={({ pressed }) => [styles.sheetSecondary, pressed && styles.pressed]}
-      >
-        <Text style={styles.sheetSecondaryText}>Kelola laboratorium</Text>
-      </Pressable>
     </Sheet>
   );
 }
@@ -394,14 +383,19 @@ export default function SessionFormScreen() {
   const [jamSelesai, setJamSelesai] = useState('');
   const [ruang, setRuang] = useState('');
   const [labId, setLabId] = useState<string | null>(null);
-  const { labs, loading: labsLoading, error: labsError } = useLabs();
+  const {
+    labs,
+    assignedLabs,
+    assignedLabIds,
+    praktikanMembers,
+    loading: labsLoading,
+    error: labsError,
+  } = useAsprakScope(currentUser?.id, role === 'ASISTEN');
   const [pertemuan, setPertemuan] = useState(1);
   const [materi, setMateri] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
 
   const [picker, setPicker] = useState<Picker>(null);
-  const [praktikanList, setPraktikanList] = useState<User[]>([]);
-  const [listMessage, setListMessage] = useState('');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -431,33 +425,41 @@ export default function SessionFormScreen() {
   // Sesi lama (sprint 2) belum punya labId: cocokkan otomatis lewat nama ruang.
   useEffect(() => {
     if (labId || !ruang) return;
-    const match = findLabForSession({ labId: null, ruang }, labs);
+    const match = findLabForSession({ labId: null, ruang }, assignedLabs);
     if (match) setLabId(match.id);
-  }, [labs, labId, ruang]);
+  }, [assignedLabs, labId, ruang]);
 
-  const selectedLab = labId ? labs.find((lab) => lab.id === labId) : undefined;
+  const selectedLab = labId ? assignedLabs.find((lab) => lab.id === labId) : undefined;
+
+  const labPraktikan = selectedLab
+    ? praktikanMembers.filter((m) => m.labId === selectedLab.id)
+    : [];
 
   function chooseLab(lab: Lab) {
     setLabId(lab.id);
     setRuang(lab.nama);
+    if (!isEdit) {
+      if (!praktikum && lab.mataKuliah) setPraktikum(lab.mataKuliah);
+      const memberIds = praktikanMembers.filter((m) => m.labId === lab.id).map((m) => m.uid);
+      setSelected(memberIds);
+    } else {
+      const allowedUids = new Set(praktikanMembers.filter((m) => m.labId === lab.id).map((m) => m.uid));
+      setSelected((prev) => prev.filter((id) => allowedUids.has(id)));
+    }
   }
-
-  // Daftar praktikan realtime dari koleksi users.
-  useEffect(() => {
-    return listenPraktikanList(
-      (users) => {
-        setPraktikanList(users);
-        setListMessage('');
-      },
-      (error) => setListMessage(scheduleErrorMessage(error)),
-    );
-  }, []);
 
   function toggle(uid: string) {
     setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
   }
 
   async function submit() {
+    if (selectedLab && !assignedLabIds.has(selectedLab.id)) {
+      setMessage('Kamu hanya dapat membuat atau mengubah sesi untuk lab tanggung jawabmu.');
+      return;
+    }
+    const allowedUids = new Set(labPraktikan.map((m) => m.uid));
+    const scopedStudents = selected.filter((uid) => allowedUids.has(uid));
+
     const input: SessionInput = {
       praktikum,
       kelas,
@@ -467,7 +469,7 @@ export default function SessionFormScreen() {
       ruang,
       pertemuan,
       materi,
-      enrolledStudents: selected,
+      enrolledStudents: scopedStudents,
       labId: selectedLab ? selectedLab.id : null,
     };
     const invalid = validateSession(input);
@@ -511,7 +513,7 @@ export default function SessionFormScreen() {
   }
 
   const keyword = search.trim().toLowerCase();
-  const filtered = praktikanList.filter(
+  const filtered = labPraktikan.filter(
     (u) => u.nama.toLowerCase().includes(keyword) || u.nim.includes(keyword),
   );
   const kelasOptions = kelas && !KELAS_OPTIONS.includes(kelas) ? [...KELAS_OPTIONS, kelas] : KELAS_OPTIONS;
@@ -520,6 +522,7 @@ export default function SessionFormScreen() {
     : PRAKTIKUM_OPTIONS;
 
   const notAllowed = role !== 'ASISTEN';
+  const outOfScope = isEdit && !!editing && !labsLoading && !isSessionInAsprakScope(editing, labs, assignedLabIds);
   const notFound = isEdit && !editing && !deleted.current;
   const title = isEdit ? 'Ubah Sesi' : 'Tambah Sesi';
 
@@ -541,13 +544,21 @@ export default function SessionFormScreen() {
             <BackHeader title={title} variant="onLavender" />
           </View>
 
-          {notAllowed || notFound ? (
+          {notAllowed || notFound || outOfScope ? (
             <View style={styles.noticeCard}>
               <Text style={styles.noticeTitle}>
-                {notAllowed ? 'Hanya asisten yang dapat mengelola sesi' : 'Sesi tidak ditemukan'}
+                {notAllowed
+                  ? 'Hanya asisten yang dapat mengelola sesi'
+                  : outOfScope
+                    ? 'Sesi di luar lab tanggung jawabmu'
+                    : 'Sesi tidak ditemukan'}
               </Text>
               <Text style={styles.noticeText}>
-                {notAllowed ? 'Masuk dengan akun asisten untuk menambah atau mengubah sesi.' : 'Sesi ini mungkin sudah dihapus.'}
+                {notAllowed
+                  ? 'Masuk dengan akun asisten untuk menambah atau mengubah sesi.'
+                  : outOfScope
+                    ? 'Asprak hanya dapat mengelola sesi pada laboratorium yang ditetapkan oleh Aslab.'
+                    : 'Sesi ini mungkin sudah dihapus.'}
               </Text>
             </View>
           ) : (
@@ -666,23 +677,26 @@ export default function SessionFormScreen() {
                       onChangeText={setSearch}
                     />
                   </View>
-                  {!!listMessage && <Text style={styles.error} accessibilityRole="alert">{listMessage}</Text>}
-                  {!listMessage && filtered.length === 0 && (
+                  {!selectedLab ? (
                     <Text style={styles.helper}>
-                      {praktikanList.length === 0
-                        ? 'Belum ada akun praktikan yang terdaftar.'
+                      Pilih ruangan lab terlebih dahulu untuk menampilkan daftar praktikan lab tersebut.
+                    </Text>
+                  ) : filtered.length === 0 ? (
+                    <Text style={styles.helper}>
+                      {labPraktikan.length === 0
+                        ? 'Belum ada praktikan di lab ini. Hubungi Aslab untuk menambahkan praktikan.'
                         : 'Tidak ada praktikan yang cocok dengan pencarian.'}
                     </Text>
-                  )}
+                  ) : null}
                   {filtered.map((user) => {
-                    const checked = selected.includes(user.id);
+                    const checked = selected.includes(user.uid);
                     return (
                       <Pressable
-                        key={user.id}
+                        key={user.uid}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked }}
                         accessibilityLabel={`${user.nama}, ${user.nim}`}
-                        onPress={() => toggle(user.id)}
+                        onPress={() => toggle(user.uid)}
                         style={({ pressed }) => [styles.student, pressed && styles.pressed]}
                       >
                         <View style={[styles.check, checked && styles.checkOn]}>
@@ -746,7 +760,7 @@ export default function SessionFormScreen() {
       />
       <LabSheet
         visible={picker === 'ruang'}
-        labs={labs}
+        labs={assignedLabs}
         loading={labsLoading}
         error={labsError}
         value={selectedLab ? selectedLab.id : null}

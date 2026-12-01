@@ -16,8 +16,16 @@ service cloud.firestore {
       return signedIn() && myRole() == 'ASISTEN';
     }
 
+    function isAslab() {
+      return signedIn() && myRole() == 'ASLAB';
+    }
+
     function isPraktikan() {
       return signedIn() && myRole() == 'PRAKTIKAN';
+    }
+
+    function isStaff() {
+      return signedIn() && myRole() in ['ASISTEN', 'ASPRAK', 'ASLAB'];
     }
 
     // Profil pengguna: dibuat sendiri saat register, peran tidak bisa diganti.
@@ -117,6 +125,39 @@ service cloud.firestore {
         && request.resource.data.teks.size() > 0
         && request.resource.data.sentimen is string;
       allow update, delete: if false;
+    }
+
+    // Keanggotaan lab (Sprint 4): Aslab menulis, Asprak membaca lab miliknya & praktikan lab.
+    match /labMembers/{memberId} {
+      allow read: if isStaff()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // Tagihan denda (Sprint 4): id = {sessionId}_{praktikanId} -> satu tagihan per kejadian.
+    function validNewFine(fineId, d) {
+      return d.praktikanId is string
+        && fineId == d.sessionId + '_' + d.praktikanId
+        && d.attendanceId == fineId
+        && d.nominal is int && d.nominal > 0
+        && d.menitTerlambat is int && d.menitTerlambat > 0
+        && d.status == 'BELUM_DIBAYAR'
+        && d.dibayarPada == null
+        && d.paymentOrderId == null
+        && existsAfter(/databases/$(database)/documents/attendances/$(fineId));
+    }
+
+    match /fines/{fineId} {
+      allow get: if isStaff()
+        || (signedIn() && (
+          fineId.matches('.*_' + request.auth.uid)
+          || (resource != null && resource.data.praktikanId == request.auth.uid)
+        ));
+      allow list: if isStaff()
+        || (signedIn() && resource.data.praktikanId == request.auth.uid);
+      allow create: if (isStaff() || (isPraktikan() && request.resource.data.praktikanId == request.auth.uid))
+        && validNewFine(fineId, request.resource.data);
+      allow update: if false;
+      allow delete: if isStaff() && resource.data.status == 'BELUM_DIBAYAR';
     }
   }
 }

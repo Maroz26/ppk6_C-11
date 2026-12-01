@@ -14,6 +14,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
 import { COLLECTIONS, Session } from '../types';
+import { waiveUnpaidFineForPermission } from './denda/billingService';
 
 export type PermissionStatus = 'MENUNGGU' | 'DITERIMA' | 'DITOLAK';
 
@@ -97,17 +98,20 @@ export const listenPermissionsBySession = (
     error => onError?.(toError(error)),
   );
 
-// Izin untuk asisten: hanya yang sesinya dibuat asisten ini.
+// Izin untuk asisten/asprak: sesi pada lab tanggung jawabnya (atau yang dibuatnya).
 // Rules mengizinkan asisten membaca semua izin, penyaringan sesi dilakukan di aplikasi.
 export const listenPermissionsForAssistant = (
   assistantId: string,
   sessions: readonly SessionWithCreator[],
   listener: PermissionListener,
   onError?: ErrorListener,
+  allowedSessionIds?: ReadonlySet<string>,
 ) => {
-  const ownedSessionIds = new Set(
-    sessions.filter(session => session.dibuatOleh === assistantId).map(session => session.id),
-  );
+  const ownedSessionIds = allowedSessionIds
+    ? new Set(allowedSessionIds)
+    : new Set(
+        sessions.filter(session => session.dibuatOleh === assistantId).map(session => session.id),
+      );
   return onSnapshot(
     collection(db, COLLECTIONS.permissions),
     snapshot =>
@@ -126,14 +130,21 @@ export const decidePermission = async (
   const ref = doc(db, COLLECTIONS.permissions, permissionId);
   const snapshot = await getDoc(ref);
   if (!snapshot.exists()) throw new Error('Pengajuan izin tidak ditemukan.');
-  if ((snapshot.data() as { status?: PermissionStatus }).status !== 'MENUNGGU') {
+  const existing = snapshot.data() as Partial<PermissionRecord>;
+  if (existing.status !== 'MENUNGGU') {
     throw new Error('Pengajuan izin ini sudah diputuskan.');
   }
 
   // Hanya tiga field ini yang boleh berubah menurut firestore.rules.
+  // Izin yang diterima TIDAK membuat presensi (status tetap tidak hadir dengan izin)
+  // dan memastikan tidak ada tagihan denda belum dibayar.
   await updateDoc(ref, {
     status,
     diputuskanOleh: assistantId,
     diputuskanPada: new Date().toISOString(),
   });
+
+  if (status === 'DITERIMA' && existing.sessionId && existing.praktikanId) {
+    await waiveUnpaidFineForPermission(existing.sessionId, existing.praktikanId).catch(() => {});
+  }
 };

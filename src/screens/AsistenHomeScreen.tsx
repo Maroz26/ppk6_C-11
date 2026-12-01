@@ -1,7 +1,7 @@
 // src/screens/AsistenHomeScreen.tsx
 // Beranda asisten (redesign, Figma: "Home Screen Asprak").
 // Latar oranye, kartu mint, maskot berkacamata, tombol + di navigasi untuk menambah sesi.
-import { router } from 'expo-router';
+import { Href, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,8 +12,8 @@ import { HeroCard } from '../components/ui/HeroCard';
 import { MenuGrid, MenuItem } from '../components/ui/MenuTile';
 import { PracticumCard } from '../components/ui/PracticumCard';
 import { useApp } from '../context/AppContext';
+import { useAsprakScope } from '../hooks/useAsprakScope';
 import { useNotifications } from '../hooks/useNotifications';
-import { useLabs } from '../hooks/useLabs';
 import { useNow } from '../hooks/useNow';
 import { findLabForSession } from '../services/labService';
 import { setSessionStatus } from '../services/sessionControlService';
@@ -28,22 +28,21 @@ type Pending = { session: Session; next: 'DIBUKA' | 'DITUTUP' } | null;
 export default function AsistenHomeScreen() {
   const { unreadCount } = useNotifications();
   const { currentUser, sessions } = useApp();
-  const { labs } = useLabs();
+  const uid = currentUser?.id;
+  const { labs, assignedLabs, assignedLabIds, filterSessions } = useAsprakScope(uid, true);
   const now = useNow();
 
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
-  // Sesi yang dibuat asisten ini dan belum selesai, urut dari yang paling dekat.
+  // Sesi pada lab yang menjadi tanggung jawab Asprak ini, urut dari yang paling dekat.
   const upcoming = useMemo(() => {
-    const uid = currentUser?.id ?? '';
-    return sessions
-      .filter((s) => s.dibuatOleh === uid)
+    return filterSessions(sessions)
       .map((s) => ({ s, start: toLocalDate(s.tanggal, s.jamMulai), end: toLocalDate(s.tanggal, s.jamSelesai) }))
       .filter((x) => x.s.status === 'DIBUKA' || (x.end ? x.end > now : true))
       .sort((a, b) => (a.start?.getTime() ?? 0) - (b.start?.getTime() ?? 0));
-  }, [sessions, currentUser?.id, now]);
+  }, [sessions, filterSessions, now]);
 
   const todays = upcoming.filter((x) => x.start && isSameDay(x.start, now));
   const openToday = todays.find((x) => x.s.status === 'DIBUKA')?.s;
@@ -59,7 +58,10 @@ export default function AsistenHomeScreen() {
     setBusy(true);
     setActionError('');
     try {
-      await setSessionStatus(pending.session.id, pending.next, currentUser.id);
+      await setSessionStatus(pending.session.id, pending.next, currentUser.id, {
+        allowedLabIds: assignedLabIds,
+        labs,
+      });
       setPending(null);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Status sesi gagal diperbarui. Coba lagi.');
@@ -69,12 +71,12 @@ export default function AsistenHomeScreen() {
   }
 
   const menu: MenuItem[] = [
+    { key: 'asprak', label: 'Sesi Asprak', feather: 'layers', onPress: () => router.push('/asisten/sesi-asprak' as Href) },
+    { key: 'kontrol', label: 'Kontrol Sesi', feather: 'sliders', onPress: () => router.push('/asisten/kontrol-sesi' as Href) },
     { key: 'kelola', label: 'Kelola Sesi', feather: 'edit-3', onPress: () => router.push('/asisten/kelola-sesi') },
     { key: 'jadwal', label: 'Jadwal', icon: 'jadwal', onPress: () => router.push('/asisten/jadwal') },
     { key: 'izin', label: 'Perizinan', icon: 'perizinan', onPress: () => router.push('/asisten/izin') },
     { key: 'rekap', label: 'Rekap Hadir', icon: 'rekap', onPress: () => router.push('/asisten/rekap') },
-    { key: 'ulasan', label: 'Ulasan', icon: 'ulasan', onPress: () => router.push('/ulasan') },
-    { key: 'lab', label: 'Kelola Lab', icon: 'peta', onPress: () => router.push('/asisten/lab') },
   ];
 
   // Isi kartu mint.
@@ -82,7 +84,9 @@ export default function AsistenHomeScreen() {
     ? { summary: 'Presensi sedang dibuka: ', highlight: openToday.praktikum, action: 'Lihat kehadiran', onAction: () => router.push(`/sesi/${openToday.id}`) }
     : nextToday
       ? { summary: 'Hari ini, kamu mengajar ', highlight: nextToday.praktikum, action: 'Buka presensi', onAction: () => askStatus(nextToday, 'DIBUKA') }
-      : { summary: 'Hari ini tidak ada jadwal mengajar.', highlight: undefined, action: 'Lihat jadwal', onAction: () => router.push('/asisten/jadwal') };
+      : assignedLabs.length === 0
+        ? { summary: 'Belum ada lab yang ditugaskan oleh Aslab.', highlight: undefined, action: 'Lihat Sesi Asprak', onAction: () => router.push('/asisten/sesi-asprak' as Href) }
+        : { summary: `Mengampu ${assignedLabs.length} lab. Hari ini tidak ada jadwal.`, highlight: undefined, action: 'Lihat Sesi Asprak', onAction: () => router.push('/asisten/sesi-asprak' as Href) };
 
   function locationOf(session: Session) {
     const lab = findLabForSession(session, labs);
