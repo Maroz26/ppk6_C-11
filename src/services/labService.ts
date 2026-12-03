@@ -17,6 +17,7 @@ import {
 import { db } from '../config/firebase';
 import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
 import { isValidCoordinate } from '../utils/geo';
+import { findKelasConflict, kelasLabel, normalizeKelas } from '../utils/kelas';
 
 export type Unsubscribe = () => void;
 
@@ -30,6 +31,7 @@ export type LabInput = {
   radius: number; // meter
   // Sprint 4
   mataKuliah: string;
+  kelas: string; // mis. "A"; kosong untuk lab lama. Kelas pada satu mata kuliah hanya boleh di satu lab.
   toleransiMenit: number; // menit setelah jamMulai sebelum presensi dihitung terlambat
 };
 
@@ -46,7 +48,7 @@ export const TOLERANSI_DEFAULT = 15;
 
 // Mengembalikan pesan kesalahan, atau null kalau semua input valid.
 export function validateLab(input: LabInput): string | null {
-  if (!input.nama.trim()) return 'Nama laboratorium wajib diisi.';
+  if (!input.nama.trim()) return 'Nama lokasi lab wajib diisi.';
   if (!input.gedung.trim()) return 'Gedung wajib diisi.';
   if (!isValidCoordinate({ latitude: input.latitude, longitude: input.longitude })) {
     return 'Koordinat tidak valid. Lintang -90 s.d. 90, bujur -180 s.d. 180.';
@@ -74,8 +76,24 @@ export function cleanLabInput(input: LabInput) {
     longitude: input.longitude,
     radius: Math.round(input.radius),
     mataKuliah: input.mataKuliah.trim(),
+    kelas: normalizeKelas(input.kelas),
     toleransiMenit: Math.round(input.toleransiMenit),
   };
+}
+
+// Pesan kesalahan kalau kelas pada mata kuliah itu sudah dipakai lab lain, atau null.
+export function kelasConflictMessage(
+  input: Pick<LabInput, 'nama' | 'mataKuliah' | 'kelas'>,
+  labs: Lab[],
+  editingId?: string | null,
+): string | null {
+  const clash = findKelasConflict(
+    { id: editingId ?? undefined, mataKuliah: input.mataKuliah, kelas: input.kelas, nama: input.nama },
+    labs,
+  );
+  return clash
+    ? `${kelasLabel(input.kelas)} pada ${input.mataKuliah.trim()} sudah berada di ${clash.nama}. Satu kelas tidak boleh di dua lab.`
+    : null;
 }
 
 // Dokumen bisa saja diisi manual lewat Firebase Console dengan tipe yang keliru
@@ -99,6 +117,7 @@ function toLab(snapshot: { id: string; data: () => unknown }): Lab {
     longitude: asNumber(d.longitude),
     radius: asNumber(d.radius),
     mataKuliah: asText(d.mataKuliah),
+    kelas: normalizeKelas(d.kelas),
     // Lab sprint 3 belum punya field ini -> pakai nilai bawaan, bukan NaN.
     toleransiMenit: Number.isFinite(tolerance) ? tolerance : TOLERANSI_DEFAULT,
     diperbaruiOleh: asText(d.diperbaruiOleh),
@@ -204,6 +223,8 @@ function toMember(snapshot: { id: string; data: () => unknown }): LabMember {
     peran: PERAN.includes(d.peran as LabMemberRole) ? (d.peran as LabMemberRole) : 'PRAKTIKAN',
     nama: asText(d.nama),
     nim: asText(d.nim),
+    email: asText(d.email),
+    kelas: normalizeKelas(d.kelas),
     mataKuliah: asText(d.mataKuliah),
     ditambahkanOleh: asText(d.ditambahkanOleh),
     ditambahkanPada: asText(d.ditambahkanPada),
@@ -265,6 +286,8 @@ export async function moveMember(
     peran: member.peran,
     nama: member.nama,
     nim: member.nim,
+    email: member.email,
+    kelas: member.kelas || targetLab.kelas || '',
     mataKuliah: targetLab.mataKuliah || member.mataKuliah,
     ditambahkanOleh: aslabUid,
     ditambahkanPada: new Date().toISOString(),

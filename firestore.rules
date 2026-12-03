@@ -99,6 +99,7 @@ service cloud.firestore {
         && d.radius is number && d.radius >= 10 && d.radius <= 500
         && d.diperbaruiOleh == request.auth.uid
         && d.get('mataKuliah', '') is string
+        && d.get('kelas', '') is string
         && d.get('toleransiMenit', 0) is number
         && d.get('toleransiMenit', 0) >= 0 && d.get('toleransiMenit', 0) <= 120;
     }
@@ -116,6 +117,8 @@ service cloud.firestore {
       return d.labId is string && d.uid is string
         && d.peran in ['PRAKTIKAN', 'ASPRAK']
         && d.nama is string && d.nim is string
+        && d.get('email', '') is string
+        && d.get('kelas', '') is string
         && d.ditambahkanOleh == request.auth.uid;
     }
 

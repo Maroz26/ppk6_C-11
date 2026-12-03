@@ -23,7 +23,21 @@ import {
   toCsv,
   toNumber,
 } from '../utils/bulkTable';
-import { memberDocId } from './labService';
+import {
+  findKelasConflict,
+  kelasChoices,
+  kelasKey,
+  kelasLabel,
+  mataKuliahKey,
+  normalizeKelas,
+} from '../utils/kelas';
+import {
+  memberDocId,
+  RADIUS_MAX,
+  RADIUS_MIN,
+  TOLERANSI_MAX,
+  TOLERANSI_MIN,
+} from './labService';
 
 export type BulkMode = 'lab' | 'praktikan' | 'asprak';
 export type TemplateFormat = 'csv' | 'xlsx';
@@ -50,38 +64,43 @@ export const BULK_MODES: Record<
   lab: {
     label: 'Lab',
     fileBase: 'template_insert_lab',
-    hint: 'Isi data laboratorium praktikum lalu unggah atau tambah baris manual.',
+    hint: 'Isi data lab (Lab A, Lab AP, Lab B, Lab C, Lab D). Mata kuliah dan kelas (A, B, C, D) opsional jika lab dipakai bersama.',
     columns: [
-      { key: 'mata_kuliah', label: 'Mata Kuliah', aliases: ['matakuliah', 'mk'], sample: ['Sistem Operasi', 'Jaringan Komputer'] },
-      { key: 'nama_lab', label: 'Nama Lab', aliases: ['lab', 'nama'], sample: ['Lab Sistem Operasi A', 'Lab Jaringan B'] },
-      { key: 'gedung', label: 'Gedung', aliases: ['lokasi', 'gedung_lokasi'], sample: ['Gedung E Lt. 3', 'Gedung E Lt. 2'] },
-      { key: 'latitude', label: 'Latitude', aliases: ['lat'], sample: ['-7.0519', '-7.0521'] },
-      { key: 'longitude', label: 'Longitude', aliases: ['lng', 'lon', 'long'], sample: ['110.4402', '110.4405'] },
+      { key: 'mata_kuliah', label: 'Mata Kuliah', aliases: ['matakuliah', 'mk'], sample: ['Pemrograman Web', 'Basis Data'] },
+      { key: 'kelas', label: 'Kelas', aliases: ['nama_kelas'], sample: ['Kelas A', 'Kelas B'] },
+      { key: 'nama_lokasi', label: 'Nama Lokasi', aliases: ['nama_lab', 'lab', 'nama', 'ruang'], sample: ['Lab B', 'Lab AP'] },
+      { key: 'gedung', label: 'Gedung', aliases: ['gedung_lokasi'], sample: ['Departemen Informatika', 'Departemen Informatika'] },
+      { key: 'latitude', label: 'Latitude', aliases: ['lat'], sample: ['-7.048303', '-7.049046'] },
+      { key: 'longitude', label: 'Longitude', aliases: ['lng', 'lon', 'long'], sample: ['110.440741', '110.441702'] },
       { key: 'radius', label: 'Radius (m)', aliases: ['radius_m'], sample: ['50', '50'] },
       { key: 'toleransi_menit', label: 'Toleransi (menit)', aliases: ['toleransi'], sample: ['15', '15'] },
-      { key: 'deskripsi', label: 'Deskripsi', aliases: ['keterangan'], sample: ['Praktikum Sistem Operasi', 'Praktikum Jaringan'] },
+      { key: 'deskripsi', label: 'Deskripsi', aliases: ['keterangan'], sample: ['Praktikum Pemrograman Web', 'Praktikum Basis Data'] },
     ],
   },
   praktikan: {
     label: 'Praktikan',
     fileBase: 'template_insert_praktikan',
-    hint: 'Hubungkan akun praktikan ke laboratorium menggunakan NIM dan nama lab.',
+    hint: 'Hubungkan akun praktikan ke lab (Lab A, Lab AP, Lab B, Lab C, Lab D) dengan email, NIM, nama lokasi, dan kelas (A, B, C, D).',
     columns: [
-      { key: 'nim', label: 'NIM', aliases: ['nomor_induk_mahasiswa'], sample: ['24060124140001', '24060124140002'] },
+      { key: 'email', label: 'Email', aliases: ['alamat_email', 'e_mail'], sample: ['budi@gmail.com', 'siti@gmail.com'] },
       { key: 'nama', label: 'Nama', aliases: ['nama_lengkap'], sample: ['Budi Santoso', 'Siti Aminah'] },
-      { key: 'nama_lab', label: 'Nama Lab', aliases: ['lab'], sample: ['Lab Sistem Operasi A', 'Lab Sistem Operasi A'] },
-      { key: 'mata_kuliah', label: 'Mata Kuliah', aliases: ['matakuliah', 'mk'], sample: ['Sistem Operasi', 'Sistem Operasi'] },
+      { key: 'nim', label: 'NIM', aliases: ['nomor_induk_mahasiswa'], sample: ['24060124140001', '24060124140002'] },
+      { key: 'nama_lokasi', label: 'Nama Lokasi', aliases: ['nama_lab', 'lab', 'ruang'], sample: ['Lab A', 'Lab AP'] },
+      { key: 'kelas', label: 'Kelas', aliases: ['nama_kelas'], sample: ['Kelas A', 'Kelas B'] },
+      { key: 'mata_kuliah', label: 'Mata Kuliah', aliases: ['matakuliah', 'mk'], sample: ['Pemrograman Web', 'Pemrograman Web'] },
     ],
   },
   asprak: {
     label: 'Asprak',
     fileBase: 'template_insert_asprak',
-    hint: 'Hubungkan akun asisten praktikum ke laboratorium menggunakan NIM dan nama lab.',
+    hint: 'Hubungkan akun asisten praktikum ke lab (Lab A, Lab AP, Lab B, Lab C, Lab D) dengan email, NIM, nama lokasi, dan kelas (A, B, C, D).',
     columns: [
-      { key: 'nim', label: 'NIM', aliases: ['nomor_induk_mahasiswa'], sample: ['24060122140010', '24060122140011'] },
+      { key: 'email', label: 'Email', aliases: ['alamat_email', 'e_mail'], sample: ['andi@gmail.com', 'rina@gmail.com'] },
       { key: 'nama', label: 'Nama', aliases: ['nama_lengkap'], sample: ['Andi Pratama', 'Rina Wijaya'] },
-      { key: 'nama_lab', label: 'Nama Lab', aliases: ['lab'], sample: ['Lab Sistem Operasi A', 'Lab Jaringan B'] },
-      { key: 'mata_kuliah', label: 'Mata Kuliah', aliases: ['matakuliah', 'mk'], sample: ['Sistem Operasi', 'Jaringan Komputer'] },
+      { key: 'nim', label: 'NIM', aliases: ['nomor_induk_mahasiswa'], sample: ['24060122140010', '24060122140011'] },
+      { key: 'nama_lokasi', label: 'Nama Lokasi', aliases: ['nama_lab', 'lab', 'ruang'], sample: ['Lab A', 'Lab AP'] },
+      { key: 'kelas', label: 'Kelas', aliases: ['nama_kelas'], sample: ['Kelas A', 'Kelas B'] },
+      { key: 'mata_kuliah', label: 'Mata Kuliah', aliases: ['matakuliah', 'mk'], sample: ['Pemrograman Web', 'Basis Data'] },
     ],
   },
 };
@@ -90,7 +109,8 @@ export type LabDraft = {
   key: string;
   decision: DraftDecision;
   mataKuliah: string;
-  nama: string;
+  kelas: string;
+  nama: string; // nama lokasi
   gedung: string;
   latitude: string;
   longitude: string;
@@ -102,9 +122,11 @@ export type LabDraft = {
 export type MemberDraft = {
   key: string;
   decision: DraftDecision;
+  email: string;
   nim: string;
   nama: string;
-  namaLab: string;
+  namaLokasi: string;
+  kelas: string;
   mataKuliah: string;
 };
 
@@ -124,6 +146,7 @@ export function emptyLabDraft(): LabDraft {
     key: nextKey('lab'),
     decision: 'ACCEPT',
     mataKuliah: '',
+    kelas: '',
     nama: '',
     gedung: '',
     latitude: '',
@@ -138,9 +161,11 @@ export function emptyMemberDraft(): MemberDraft {
   return {
     key: nextKey('mem'),
     decision: 'ACCEPT',
+    email: '',
     nim: '',
     nama: '',
-    namaLab: '',
+    namaLokasi: '',
+    kelas: '',
     mataKuliah: '',
   };
 }
@@ -170,11 +195,22 @@ export function checkLabDrafts(drafts: LabDraft[], existingLabs: Lab[]): Record<
     if (n) seenNames.set(n, (seenNames.get(n) ?? 0) + 1);
   });
 
+  // Satu kelas pada satu mata kuliah hanya boleh di satu lokasi (lab). Hitung dulu di dalam file.
+  const lokasiPerKelas = new Map<string, Set<string>>();
+  drafts.forEach((d) => {
+    if (d.decision === 'DENY') return;
+    const mk = mataKuliahKey(d.mataKuliah);
+    const kl = kelasKey(d.kelas);
+    const n = norm(d.nama);
+    if (!mk || !kl || !n) return;
+    const pair = `${mk}::${kl}`;
+    lokasiPerKelas.set(pair, (lokasiPerKelas.get(pair) ?? new Set()).add(n));
+  });
+
   const out: Record<string, string[]> = {};
   drafts.forEach((d) => {
     const errors: string[] = [];
-    if (!d.mataKuliah.trim()) errors.push('Mata kuliah wajib diisi.');
-    if (!d.nama.trim()) errors.push('Nama lab wajib diisi.');
+    if (!d.nama.trim()) errors.push('Nama lokasi wajib diisi.');
     if (!d.gedung.trim()) errors.push('Gedung / lokasi wajib diisi.');
 
     const lat = toNumber(d.latitude);
@@ -184,12 +220,30 @@ export function checkLabDrafts(drafts: LabDraft[], existingLabs: Lab[]): Record<
 
     if (!Number.isFinite(lat) || lat < -90 || lat > 90) errors.push('Latitude tidak valid (-90 s.d. 90).');
     if (!Number.isFinite(lng) || lng < -180 || lng > 180) errors.push('Longitude tidak valid (-180 s.d. 180).');
-    if (!Number.isFinite(rad) || rad <= 0) errors.push('Radius harus lebih dari 0 meter.');
-    if (!Number.isFinite(tol) || tol < 0) errors.push('Toleransi harus 0 menit atau lebih.');
+    if (!Number.isFinite(rad) || rad < RADIUS_MIN || rad > RADIUS_MAX) {
+      errors.push(`Radius harus antara ${RADIUS_MIN} dan ${RADIUS_MAX} meter.`);
+    }
+    if (!Number.isFinite(tol) || tol < TOLERANSI_MIN || tol > TOLERANSI_MAX) {
+      errors.push(`Toleransi harus antara ${TOLERANSI_MIN} dan ${TOLERANSI_MAX} menit.`);
+    }
 
     const n = norm(d.nama);
-    if (n && existingNames.has(n)) errors.push(`Nama lab "${d.nama}" sudah dipakai.`);
-    if (n && (seenNames.get(n) ?? 0) > 1) errors.push(`Nama lab "${d.nama}" duplikat di daftar.`);
+    if (n && existingNames.has(n)) errors.push(`Nama lokasi "${d.nama}" sudah dipakai.`);
+    if (n && (seenNames.get(n) ?? 0) > 1) errors.push(`Nama lokasi "${d.nama}" duplikat di daftar.`);
+
+    // Cek ke Firestore: jika mata kuliah + kelas sama-sama diisi, pastikan belum dipakai di lab lain.
+    const clash = findKelasConflict(
+      { mataKuliah: d.mataKuliah, kelas: d.kelas, nama: d.nama },
+      existingLabs,
+    );
+    if (clash) {
+      errors.push(`${kelasLabel(d.kelas)} pada ${d.mataKuliah.trim()} sudah berada di ${clash.nama}.`);
+    }
+    const mk = mataKuliahKey(d.mataKuliah);
+    const kl = kelasKey(d.kelas);
+    if (d.decision !== 'DENY' && mk && kl && (lokasiPerKelas.get(`${mk}::${kl}`)?.size ?? 0) > 1) {
+      errors.push(`${kelasLabel(d.kelas)} pada ${d.mataKuliah.trim()} muncul di lebih dari satu lokasi pada daftar.`);
+    }
 
     out[d.key] = errors;
   });
@@ -201,15 +255,37 @@ export function checkMemberDrafts(
   peran: LabMemberRole,
   ctx: { labs: Lab[]; candidates: Candidate[]; members: LabMember[] },
 ): Record<string, { errors: string[]; user?: Candidate; lab?: Lab }> {
+  const byEmail = new Map<string, Candidate>();
   const byNim = new Map<string, Candidate>();
   ctx.candidates.forEach((c) => {
+    if (c.email) byEmail.set(norm(c.email), c);
     if (c.nim) byNim.set(norm(c.nim), c);
   });
 
+  const resolveUser = (d: MemberDraft): Candidate | undefined => {
+    const emailKey = norm(d.email);
+    const nimKey = norm(d.nim);
+    const byE = emailKey ? byEmail.get(emailKey) : undefined;
+    const byN = nimKey ? byNim.get(nimKey) : undefined;
+    if (byE && byN && byE.uid !== byN.uid) return undefined;
+    return byE ?? byN;
+  };
+
   const byLabName = new Map<string, Lab>();
+  const byKelas = new Map<string, Lab>(); // (mata kuliah, kelas) -> lab; pasangan ini unik per lab
   ctx.labs.forEach((l) => {
     if (l.nama) byLabName.set(norm(l.nama), l);
+    if (l.mataKuliah && l.kelas) byKelas.set(`${mataKuliahKey(l.mataKuliah)}::${kelasKey(l.kelas)}`, l);
   });
+  // Lab dicari lewat nama lokasi; kalau kosong, lewat pasangan mata kuliah + kelas.
+  const resolveLab = (d: MemberDraft): Lab | undefined => {
+    const lokasi = norm(d.namaLokasi);
+    if (lokasi) return byLabName.get(lokasi);
+    if (d.mataKuliah.trim() && normalizeKelas(d.kelas)) {
+      return byKelas.get(`${mataKuliahKey(d.mataKuliah)}::${kelasKey(d.kelas)}`);
+    }
+    return undefined;
+  };
 
   const existingPairs = new Set(
     ctx.members
@@ -220,27 +296,54 @@ export function checkMemberDrafts(
   const seenPairs = new Map<string, number>();
   drafts.forEach((d) => {
     if (d.decision === 'DENY') return;
-    const u = byNim.get(norm(d.nim));
-    const l = byLabName.get(norm(d.namaLab));
+    const u = resolveUser(d);
+    const l = resolveLab(d);
     if (u && l) {
       const pair = `${u.uid}::${l.id}`;
       seenPairs.set(pair, (seenPairs.get(pair) ?? 0) + 1);
     }
   });
 
+  const roleText = peran === 'ASPRAK' ? 'asprak' : 'praktikan';
   const out: Record<string, { errors: string[]; user?: Candidate; lab?: Lab }> = {};
   drafts.forEach((d) => {
     const errors: string[] = [];
+    const emailKey = norm(d.email);
     const nimKey = norm(d.nim);
-    const labKey = norm(d.namaLab);
-    const user = nimKey ? byNim.get(nimKey) : undefined;
-    const lab = labKey ? byLabName.get(labKey) : undefined;
+    const labKey = norm(d.namaLokasi);
+    const hasKelasPair = !!d.mataKuliah.trim() && !!normalizeKelas(d.kelas);
+    const userByEmail = emailKey ? byEmail.get(emailKey) : undefined;
+    const userByNim = nimKey ? byNim.get(nimKey) : undefined;
+    const user = resolveUser(d);
+    const lab = resolveLab(d);
 
-    if (!nimKey) errors.push('NIM wajib diisi.');
-    else if (!user) errors.push(`Akun ${peran === 'ASPRAK' ? 'asprak' : 'praktikan'} dengan NIM "${d.nim}" tidak ditemukan.`);
+    if (!emailKey) {
+      errors.push('Email wajib diisi.');
+    } else if (!userByEmail) {
+      if (userByNim && userByNim.email) {
+        errors.push(`Email di file (${d.email}) tidak sesuai dengan email akun (${userByNim.email}).`);
+      } else {
+        errors.push(`Akun ${roleText} dengan email "${d.email}" tidak ditemukan.`);
+      }
+    }
 
-    if (!labKey) errors.push('Nama lab wajib diisi.');
-    else if (!lab) errors.push(`Lab "${d.namaLab}" tidak ditemukan.`);
+    if (!nimKey) {
+      errors.push('NIM wajib diisi.');
+    } else if (!userByNim) {
+      if (userByEmail && userByEmail.nim) {
+        errors.push(`NIM di file (${d.nim}) tidak sesuai dengan NIM akun (${userByEmail.nim}).`);
+      } else if (!userByEmail) {
+        errors.push(`Akun ${roleText} dengan NIM "${d.nim}" tidak ditemukan.`);
+      }
+    }
+
+    if (userByEmail && userByNim && userByEmail.uid !== userByNim.uid) {
+      errors.push(`Email "${d.email}" dan NIM "${d.nim}" terdaftar pada dua akun yang berbeda.`);
+    }
+
+    if (!labKey && !hasKelasPair) errors.push('Nama lokasi wajib diisi (atau isi mata kuliah dan kelas).');
+    else if (!lab && labKey) errors.push(`Lokasi "${d.namaLokasi}" tidak ditemukan.`);
+    else if (!lab) errors.push(`${kelasLabel(d.kelas)} pada ${d.mataKuliah.trim()} belum terdaftar di lab mana pun.`);
 
     if (user && lab) {
       const pair = `${user.uid}::${lab.id}`;
@@ -315,7 +418,7 @@ export async function pickAndParse(mode: BulkMode): Promise<ParseResult> {
       return {
         ok: false,
         reason: 'GAGAL',
-        message: `Kolom tidak lengkap: ${missingColumns.join(', ')}. Gunakan template resmi.`,
+        message: `Kolom tidak lengkap: ${missingColumns.join(', ')}. Unduh dan gunakan template terbaru.`,
       };
     }
     if (rows.length === 0) {
@@ -331,7 +434,8 @@ export async function pickAndParse(mode: BulkMode): Promise<ParseResult> {
         key: nextKey('lab'),
         decision: 'ACCEPT',
         mataKuliah: r.mata_kuliah ?? '',
-        nama: r.nama_lab ?? '',
+        kelas: normalizeKelas(r.kelas),
+        nama: r.nama_lokasi ?? '',
         gedung: r.gedung ?? '',
         latitude: r.latitude ?? '',
         longitude: r.longitude ?? '',
@@ -345,9 +449,11 @@ export async function pickAndParse(mode: BulkMode): Promise<ParseResult> {
     const drafts: MemberDraft[] = rows.map((r) => ({
       key: nextKey('mem'),
       decision: 'ACCEPT',
+      email: r.email ?? '',
       nim: r.nim ?? '',
       nama: r.nama ?? '',
-      namaLab: r.nama_lab ?? '',
+      namaLokasi: r.nama_lokasi ?? '',
+      kelas: normalizeKelas(r.kelas),
       mataKuliah: r.mata_kuliah ?? '',
     }));
     return { ok: true, fileName: asset.name, drafts };
@@ -373,6 +479,7 @@ export async function saveLabDrafts(
   for (const d of valid) {
     await addDoc(collection(db, COLLECTIONS.labs), {
       mataKuliah: d.mataKuliah.trim(),
+      kelas: normalizeKelas(d.kelas),
       nama: d.nama.trim(),
       gedung: d.gedung.trim(),
       latitude: toNumber(d.latitude),
@@ -406,9 +513,11 @@ export async function saveMemberDrafts(
     batch.set(ref, {
       labId: info.lab.id,
       uid: info.user.uid,
-      nim: info.user.nim,
-      nama: info.user.nama,
+      email: info.user.email || d.email.trim().toLowerCase(),
+      nim: info.user.nim || d.nim.trim(),
+      nama: info.user.nama || d.nama.trim(),
       peran,
+      kelas: normalizeKelas(d.kelas) || info.lab.kelas || '',
       mataKuliah: d.mataKuliah.trim() || info.lab.mataKuliah || '',
       ditambahkanOleh: actorUid,
       ditambahkanPada: now,
@@ -516,6 +625,7 @@ export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
       header,
       ...data.labs.map((l) => [
         l.mataKuliah,
+        kelasLabel(l.kelas),
         l.nama,
         l.gedung,
         String(l.latitude),
@@ -529,6 +639,15 @@ export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
 
   const peran: LabMemberRole = mode === 'asprak' ? 'ASPRAK' : 'PRAKTIKAN';
   const labName = new Map(data.labs.map((l) => [l.id, l.nama]));
+  const labKelas = new Map(data.labs.map((l) => [l.id, l.kelas]));
+  const memberRow = (email: string, nama: string, nim: string, m?: LabMember): string[] => [
+    email,
+    nama,
+    nim,
+    m ? labName.get(m.labId) ?? '' : '',
+    m ? kelasLabel(m.kelas || labKelas.get(m.labId) || '') : '',
+    m ? m.mataKuliah : '',
+  ];
   const byUid = new Map<string, LabMember[]>();
   data.members
     .filter((m) => m.peran === peran)
@@ -538,17 +657,17 @@ export function exportMatrix(mode: BulkMode, data: ExportData): Matrix {
   (data.accounts ?? []).forEach((a) => {
     const memberships = byUid.get(a.uid);
     if (memberships?.length) {
-      memberships.forEach((m) => rows.push([a.nim, a.nama, labName.get(m.labId) ?? '', m.mataKuliah]));
+      memberships.forEach((m) => rows.push(memberRow(a.email, a.nama, a.nim, m)));
       byUid.delete(a.uid);
     } else {
-      rows.push([a.nim, a.nama, '', '']);
+      rows.push(memberRow(a.email, a.nama, a.nim));
     }
   });
-  byUid.forEach((list) => list.forEach((m) => rows.push([m.nim, m.nama, labName.get(m.labId) ?? '', m.mataKuliah])));
+  byUid.forEach((list) => list.forEach((m) => rows.push(memberRow(m.email ?? '', m.nama, m.nim, m))));
 
   rows.sort(
     (x, y) =>
-      Number(!x[2]) - Number(!y[2]) || x[2].localeCompare(y[2]) || x[1].localeCompare(y[1]),
+      Number(!x[3]) - Number(!y[3]) || x[3].localeCompare(y[3]) || x[1].localeCompare(y[1]),
   );
   return [header, ...rows];
 }
@@ -573,4 +692,9 @@ export async function shareExport(mode: BulkMode, format: TemplateFormat, data: 
     csv: format === 'csv' ? exportCsv(mode, data) : '',
     xlsxBase64: format === 'xlsx' ? exportXlsxBase64(mode, data) : '',
   });
+}
+
+// Daftar kelas standar (A, B, C, D) digabung dengan kelas yang sudah tersimpan di Firestore.
+export function savedKelas(labs: Lab[]): string[] {
+  return kelasChoices(labs);
 }

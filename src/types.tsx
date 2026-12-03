@@ -118,7 +118,7 @@ export type Review = {
 // radius dalam meter; batasnya RADIUS_MIN..RADIUS_MAX di labService (sama dengan rules).
 export type Lab = {
   id: string;
-  nama: string;          // harus sama dengan nilai "ruang" pada sesi, mis. "Lab Komputer 1"
+  nama: string;          // nama lokasi lab (Lab A, Lab AP, Lab B, Lab C, Lab D); sama dengan "ruang" pada sesi
   gedung: string;
   deskripsi: string;
   latitude: number;
@@ -126,8 +126,9 @@ export type Lab = {
   radius: number;
   diperbaruiOleh: string;
   diperbaruiPada: string;
-  // Sprint 4 (Aslab). Lab lama belum punya dua field ini; labService mengisi nilai bawaan.
-  mataKuliah: string;      // mata kuliah yang memakai lab ini (boleh kosong)
+  // Sprint 4 (Aslab). Lab lama belum punya field ini; labService mengisi nilai bawaan.
+  mataKuliah: string;      // mata kuliah bawaan yang memakai lab ini (boleh kosong jika lab dipakai bersama)
+  kelas: string;           // kelas bawaan pada lab ini, mis. "A" (tampil "Kelas A"); boleh kosong jika lab dipakai banyak kelas
   toleransiMenit: number;  // batas toleransi keterlambatan presensi, menit setelah jamMulai
 };
 
@@ -143,6 +144,8 @@ export type LabMember = {
   peran: LabMemberRole;
   nama: string;
   nim: string;
+  email: string;
+  kelas: string;           // kelas anggota, mis. "A" (Kelas A..D), boleh kosong pada data lama
   mataKuliah: string;
   ditambahkanOleh: string;
   ditambahkanPada: string;

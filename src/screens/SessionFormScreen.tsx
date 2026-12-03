@@ -37,10 +37,10 @@ import { color, font, radius } from '../theme/tokens';
 import { Lab } from '../types';
 import { calendarWeeks, isSameDay, namaBulanTahun, toIsoDate } from '../utils/dateId';
 import { formatTanggal } from '../utils/formatTime';
+import { KELAS_OPTIONS, kelasKey, kelasLabel, normalizeKelas } from '../utils/kelas';
 
 // Ubah daftar ini sesuai praktikum di kampusmu. Pilihan lain bisa diketik sendiri.
 const PRAKTIKUM_OPTIONS = ['Pemrograman Web', 'Basis Data'];
-const KELAS_OPTIONS = ['A', 'B', 'C', 'D'];
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
@@ -209,7 +209,11 @@ function LabSheet({ visible, labs, loading, error, value, onSelect, onClose }: {
             >
               <View style={styles.flex}>
                 <Text style={styles.optionName}>{lab.nama}</Text>
-                <Text style={styles.optionSub}>{lab.gedung} · radius {lab.radius} m</Text>
+                <Text style={styles.optionSub}>
+                  {lab.gedung} · radius {lab.radius} m
+                  {lab.mataKuliah ? ` · ${lab.mataKuliah}` : ''}
+                  {lab.kelas ? ` · ${kelasLabel(lab.kelas)}` : ''}
+                </Text>
               </View>
               {lab.id === value && <Feather name="check" size={18} color={color.plum} />}
             </Pressable>
@@ -435,16 +439,38 @@ export default function SessionFormScreen() {
     ? praktikanMembers.filter((m) => m.labId === selectedLab.id)
     : [];
 
+  function autoSelectForLabAndKelas(lab: Lab, targetKelas: string) {
+    const labRoster = praktikanMembers.filter((m) => m.labId === lab.id);
+    const k = normalizeKelas(targetKelas);
+    if (!k) return labRoster.map((m) => m.uid);
+    const hasScopedKelas = labRoster.some((m) => normalizeKelas(m.kelas) !== '');
+    if (!hasScopedKelas) return labRoster.map((m) => m.uid);
+    const matching = labRoster.filter((m) => !m.kelas || kelasKey(m.kelas) === kelasKey(k));
+    return (matching.length > 0 ? matching : labRoster).map((m) => m.uid);
+  }
+
   function chooseLab(lab: Lab) {
     setLabId(lab.id);
     setRuang(lab.nama);
     if (!isEdit) {
       if (!praktikum && lab.mataKuliah) setPraktikum(lab.mataKuliah);
-      const memberIds = praktikanMembers.filter((m) => m.labId === lab.id).map((m) => m.uid);
-      setSelected(memberIds);
+      const nextKelas = !kelas && lab.kelas ? lab.kelas : kelas;
+      if (!kelas && lab.kelas) setKelas(lab.kelas);
+      setSelected(autoSelectForLabAndKelas(lab, nextKelas));
     } else {
       const allowedUids = new Set(praktikanMembers.filter((m) => m.labId === lab.id).map((m) => m.uid));
       setSelected((prev) => prev.filter((id) => allowedUids.has(id)));
+    }
+  }
+
+  function chooseKelas(nextKelas: string) {
+    const normalized = normalizeKelas(nextKelas) || nextKelas.trim();
+    setKelas(normalized);
+    if (!isEdit && selectedLab) {
+      const hasScopedKelas = labPraktikan.some((m) => normalizeKelas(m.kelas) !== '');
+      if (hasScopedKelas) {
+        setSelected(autoSelectForLabAndKelas(selectedLab, normalized));
+      }
     }
   }
 
@@ -516,7 +542,8 @@ export default function SessionFormScreen() {
   const filtered = labPraktikan.filter(
     (u) => u.nama.toLowerCase().includes(keyword) || u.nim.includes(keyword),
   );
-  const kelasOptions = kelas && !KELAS_OPTIONS.includes(kelas) ? [...KELAS_OPTIONS, kelas] : KELAS_OPTIONS;
+  const baseKelasOptions: string[] = [...KELAS_OPTIONS];
+  const kelasOptions = kelas && !baseKelasOptions.includes(kelas) ? [...baseKelasOptions, kelas] : baseKelasOptions;
   const praktikumOptions = praktikum && !PRAKTIKUM_OPTIONS.includes(praktikum)
     ? [...PRAKTIKUM_OPTIONS, praktikum]
     : PRAKTIKUM_OPTIONS;
@@ -704,7 +731,11 @@ export default function SessionFormScreen() {
                         </View>
                         <View style={styles.flex}>
                           <Text style={styles.optionName}>{user.nama}</Text>
-                          <Text style={styles.optionSub}>{user.nim}</Text>
+                          <Text style={styles.optionSub}>
+                            {user.nim}
+                            {user.kelas ? ` · ${kelasLabel(user.kelas)}` : ''}
+                            {user.mataKuliah ? ` · ${user.mataKuliah}` : ''}
+                          </Text>
                         </View>
                       </Pressable>
                     );
@@ -755,7 +786,7 @@ export default function SessionFormScreen() {
         title="Kelas"
         options={kelasOptions}
         value={kelas}
-        onSelect={setKelas}
+        onSelect={chooseKelas}
         onClose={() => setPicker(null)}
       />
       <LabSheet

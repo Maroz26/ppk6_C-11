@@ -16,6 +16,7 @@ import { useLabs } from '../hooks/useLabs';
 import { deleteLab, isLabUsable, labErrorMessage, moveMember, removeMember } from '../services/labService';
 import { color, font, radius, shadow } from '../theme/tokens';
 import { Lab, LabMember, LabMemberRole } from '../types';
+import { kelasLabel } from '../utils/kelas';
 
 type MemberAction =
   | { kind: 'move'; member: LabMember; target: Lab }
@@ -183,7 +184,11 @@ export default function LabManagementScreen() {
                 </Pressable>
               </View>
               <Text style={styles.title}>{lab.nama}</Text>
-              {!!lab.mataKuliah && <Text style={styles.mk}>{lab.mataKuliah}</Text>}
+              {!!(lab.mataKuliah || lab.kelas) && (
+                <Text style={styles.mk}>
+                  {[lab.mataKuliah, kelasLabel(lab.kelas)].filter(Boolean).join(' · ')}
+                </Text>
+              )}
 
               <View style={styles.pills}>
                 <StatusPill label={`Radius ${lab.radius} m`} tone="info" />
@@ -284,7 +289,11 @@ export default function LabManagementScreen() {
                   <View key={m.id} style={styles.memberRow}>
                     <View style={styles.flex}>
                       <Text style={styles.memberName} numberOfLines={1}>{m.nama || '(tanpa nama)'}</Text>
-                      <Text style={styles.memberNim} numberOfLines={1}>{m.nim}{m.mataKuliah ? ` · ${m.mataKuliah}` : ''}</Text>
+                      <Text style={styles.memberNim} numberOfLines={1}>
+                        {m.nim}
+                        {m.kelas ? ` · ${kelasLabel(m.kelas)}` : ''}
+                        {m.mataKuliah ? ` · ${m.mataKuliah}` : ''}
+                      </Text>
                     </View>
                     {m.peran === 'PRAKTIKAN' && (
                       <Pressable
@@ -338,7 +347,9 @@ export default function LabManagementScreen() {
                     <View style={styles.flex}>
                       <Text style={styles.memberName} numberOfLines={1}>{lab.nama}</Text>
                       <Text style={styles.memberNim} numberOfLines={1}>
-                        {already ? 'Sudah terdaftar di lab ini' : `${lab.gedung}${lab.mataKuliah ? ` · ${lab.mataKuliah}` : ''}`}
+                        {already
+                          ? 'Sudah terdaftar di lab ini'
+                          : [lab.gedung, lab.mataKuliah, kelasLabel(lab.kelas)].filter(Boolean).join(' · ')}
                       </Text>
                     </View>
                     <Feather name="chevron-right" size={18} color={color.purpleInk} />

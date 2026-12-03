@@ -1,7 +1,7 @@
 // src/data/labPresets.ts
 // Daftar laboratorium Informatika beserta titik koordinatnya.
-// Dipakai form "Tambah laboratorium": asisten cukup memilih lab,
-// lalu nama, gedung, koordinat, dan radius terisi otomatis.
+// Dipakai form "Tambah laboratorium" dan Bulk Insert Lab:
+// memilih lab akan mengisi nama, gedung, koordinat, dan radius secara otomatis.
 //
 // Cara mengisi koordinat yang masih null:
 // buka link Google Maps lab di browser laptop, lalu lihat URL-nya.
@@ -19,6 +19,24 @@ export type LabPreset = {
 };
 
 export const LAB_PRESETS: LabPreset[] = [
+  {
+    nama: 'Lab A',
+    gedung: 'Departemen Informatika',
+    deskripsi: '',
+    latitude: null,
+    longitude: null,
+    radius: 50,
+    sumber: '',
+  },
+  {
+    nama: 'Lab AP',
+    gedung: 'Departemen Informatika',
+    deskripsi: '',
+    latitude: -7.049046,
+    longitude: 110.441702,
+    radius: 50,
+    sumber: 'https://maps.app.goo.gl/rttt1bzMpT7GVExC6',
+  },
   {
     nama: 'Lab B',
     gedung: 'Departemen Informatika',
@@ -46,13 +64,6 @@ export const LAB_PRESETS: LabPreset[] = [
     radius: 50,
     sumber: 'https://maps.app.goo.gl/opFtUUbnmy67WxoCA',
   },
-  {
-    nama: 'Lab AP',
-    gedung: 'Departemen Informatika',
-    deskripsi: '',
-    latitude: -7.049046,
-    longitude: 110.441702,
-    radius: 50,
-    sumber: 'https://maps.app.goo.gl/rttt1bzMpT7GVExC6',
-  },
 ];
+
+export const LAB_NAMES: string[] = LAB_PRESETS.map((p) => p.nama);
