@@ -51,13 +51,28 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       allow read: if isAsisten() || isAslab()
         || (signedIn() && request.auth.uid in resource.data.enrolledStudents);
+      // sesi baru selalu mulai dari BELUM_DIBUKA (tidak bisa langsung dibuat DIBUKA/DITUTUP).
       allow create: if isAsisten()
-        && request.resource.data.dibuatOleh == request.auth.uid;
+        && request.resource.data.dibuatOleh == request.auth.uid
+        && request.resource.data.status == 'BELUM_DIBUKA'
+        && request.resource.data.dibukaPada == null
+        && request.resource.data.dibukaOleh == null
+        && request.resource.data.ditutupPada == null;
       // Sesi DITUTUP tidak bisa diubah lagi. Menutup sesi tetap jalan karena
       // saat itu status lamanya (resource) masih DIBUKA.
+      // BELUM_DIBUKA: semua field boleh diubah, status hanya boleh tetap atau jadi DIBUKA.
+      // DIBUKA: hanya materi yang boleh diubah, atau ditutup (status + ditutupPada),
+      // karena keterlambatan & denda dihitung dari jadwal sesi.
       allow update: if isAsisten()
         && resource.data.status != 'DITUTUP'
-        && request.resource.data.dibuatOleh == resource.data.dibuatOleh;
+        && request.resource.data.dibuatOleh == resource.data.dibuatOleh
+        && (
+          (resource.data.status == 'BELUM_DIBUKA'
+            && request.resource.data.status in ['BELUM_DIBUKA', 'DIBUKA'])
+          || (resource.data.status == 'DIBUKA'
+            && request.resource.data.status in ['DIBUKA', 'DITUTUP']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['materi', 'status', 'ditutupPada']))
+        );
       // Aslab hanya boleh menyelaraskan daftar peserta saat memindah/mengeluarkan praktikan
       // (labService hanya menyentuh sesi BELUM_DIBUKA).
       allow update: if isAslab()
