@@ -4,7 +4,7 @@
 // rules: hanya asisten yang bisa membaca/menulis; presensi praktikan dicocokkan lewat rules.
 import { doc, getDoc, onSnapshot, setDoc } from '@react-native-firebase/firestore';
 import { db } from '../../config/firebase';
-import { generateKode } from './qrPayload';
+import { generateKode } from '../../utils/qrPayload';
 
 export const sessionSecretsCollection = 'sessionSecrets';
 
