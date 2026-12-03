@@ -1,10 +1,12 @@
 // src/screens/SessionFormScreen.tsx
 // Form tambah / ubah sesi (redesign, Figma: "Detil Sesi / Add Sesi").
 // Tanpa id: tambah sesi baru. Dengan ?id=...: ubah sesi, dan pembuat sesi bisa menghapusnya.
-// Logika simpan, validasi, dan pilihan lab sama seperti sprint 3; yang berubah tampilannya.
+// Sprint 4 (perbaikan): Asprak memilih satu "kelas yang diampu" (lab + mata kuliah + kelas
+// dari penugasan Aslab). Ruang, nama praktikum, kelas, dan daftar praktikan terisi otomatis
+// dari kelas itu, jadi Asprak tidak bisa membuat sesi di luar kelasnya.
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -24,7 +26,6 @@ import { Hills } from '../components/ui/Hills';
 import { useApp } from '../context/AppContext';
 import { useAsprakScope } from '../hooks/useAsprakScope';
 import { isSessionInAsprakScope } from '../services/asprakService';
-import { isSessionInLabs } from '../services/denda/dendaCore';
 import { findLabForSession } from '../services/labService';
 import {
   createSession,
@@ -38,10 +39,7 @@ import { color, font, radius } from '../theme/tokens';
 import { Lab } from '../types';
 import { calendarWeeks, isSameDay, namaBulanTahun, toIsoDate } from '../utils/dateId';
 import { formatTanggal } from '../utils/formatTime';
-import { KELAS_OPTIONS, kelasKey, kelasLabel, normalizeKelas } from '../utils/kelas';
-
-// Ubah daftar ini sesuai praktikum di kampusmu. Pilihan lain bisa diketik sendiri.
-const PRAKTIKUM_OPTIONS = ['Pemrograman Web', 'Basis Data'];
+import { kelasLabel, kelasSlot, scopeKey } from '../utils/kelas';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
@@ -51,7 +49,10 @@ const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 const FIGMA_WIDTH = 402;
 const DECOR_TOP = 75;
 
-type Picker = 'praktikum' | 'kelas' | 'ruang' | 'tanggal' | 'mulai' | 'selesai' | null;
+type Picker = 'tugas' | 'tanggal' | 'mulai' | 'selesai' | null;
+
+// Satu kelas yang diampu Asprak = lab + slot (mata kuliah + kelas), dari koleksi labMembers.
+type KelasTugas = { key: string; lab: Lab; mataKuliah: string; kelas: string; slot: string };
 
 function parseDate(value: string) {
   const date = value ? new Date(`${value}T00:00:00`) : new Date();
@@ -120,103 +121,46 @@ function Sheet({ visible, title, onClose, children }: {
   );
 }
 
-function OptionSheet({ visible, title, options, value, onSelect, onClose }: {
+// Pilihan kelas dibatasi pada penugasan Asprak dari Aslab (lab + mata kuliah + kelas).
+function KelasSheet({ visible, items, loading, error, value, onSelect, onClose }: {
   visible: boolean;
-  title: string;
-  options: string[];
-  value: string;
-  onSelect: (value: string) => void;
-  onClose: () => void;
-}) {
-  const [custom, setCustom] = useState('');
-
-  function choose(option: string) {
-    onSelect(option);
-    setCustom('');
-    onClose();
-  }
-
-  return (
-    <Sheet visible={visible} title={title} onClose={onClose}>
-      <ScrollView style={styles.sheetList} keyboardShouldPersistTaps="handled">
-        {options.map((option) => (
-          <Pressable
-            key={option}
-            accessibilityRole="button"
-            accessibilityState={{ selected: option === value }}
-            onPress={() => choose(option)}
-            style={({ pressed }) => [styles.sheetOption, pressed && styles.pressed]}
-          >
-            <Text style={styles.optionName}>{option}</Text>
-            {option === value && <Feather name="check" size={18} color={color.plum} />}
-          </Pressable>
-        ))}
-      </ScrollView>
-      <Text style={styles.sheetLabel}>Lainnya</Text>
-      <View style={styles.inlineRow}>
-        <TextInput
-          accessibilityLabel="Ketik pilihan lain"
-          placeholder="Ketik sendiri"
-          placeholderTextColor={color.placeholder}
-          selectionColor={color.purpleDeep}
-          style={[styles.textInput, styles.flex]}
-          value={custom}
-          onChangeText={setCustom}
-        />
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => custom.trim() && choose(custom.trim())}
-          style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.smallButtonText}>Pakai</Text>
-        </Pressable>
-      </View>
-    </Sheet>
-  );
-}
-
-// Pilihan ruang dibatasi pada lab tanggung jawab Asprak (dikelola Aslab).
-function LabSheet({ visible, labs, loading, error, value, onSelect, onClose }: {
-  visible: boolean;
-  labs: Lab[];
+  items: KelasTugas[];
   loading: boolean;
   error: string;
   value: string | null;
-  onSelect: (lab: Lab) => void;
+  onSelect: (item: KelasTugas) => void;
   onClose: () => void;
 }) {
   return (
-    <Sheet visible={visible} title="Pilih ruangan lab kamu" onClose={onClose}>
+    <Sheet visible={visible} title="Pilih kelas yang kamu ampu" onClose={onClose}>
       {loading ? (
-        <Text style={styles.helper}>Memuat daftar laboratorium...</Text>
+        <Text style={styles.helper}>Memuat penugasan kelas...</Text>
       ) : error ? (
         <Text style={styles.error} accessibilityRole="alert">{error}</Text>
-      ) : labs.length === 0 ? (
+      ) : items.length === 0 ? (
         <Text style={styles.helper}>
-          Belum ada laboratorium yang ditugaskan untukmu. Hubungi Aslab untuk penugasan lab.
+          Belum ada kelas yang ditugaskan untukmu. Hubungi Aslab untuk penugasan (lab, mata kuliah, dan kelas).
         </Text>
       ) : (
         <ScrollView style={styles.sheetList} keyboardShouldPersistTaps="handled">
-          {labs.map((lab) => (
+          {items.map((item) => (
             <Pressable
-              key={lab.id}
+              key={item.key}
               accessibilityRole="button"
-              accessibilityState={{ selected: lab.id === value }}
+              accessibilityState={{ selected: item.key === value }}
               onPress={() => {
-                onSelect(lab);
+                onSelect(item);
                 onClose();
               }}
               style={({ pressed }) => [styles.sheetOption, pressed && styles.pressed]}
             >
               <View style={styles.flex}>
-                <Text style={styles.optionName}>{lab.nama}</Text>
+                <Text style={styles.optionName}>{item.mataKuliah} · {kelasLabel(item.kelas)}</Text>
                 <Text style={styles.optionSub}>
-                  {lab.gedung} · radius {lab.radius} m
-                  {lab.mataKuliah ? ` · ${lab.mataKuliah}` : ''}
-                  {lab.kelas ? ` · ${kelasLabel(lab.kelas)}` : ''}
+                  {item.lab.nama} · {item.lab.gedung} · radius {item.lab.radius} m
                 </Text>
               </View>
-              {lab.id === value && <Feather name="check" size={18} color={color.plum} />}
+              {item.key === value && <Feather name="check" size={18} color={color.plum} />}
             </Pressable>
           ))}
         </ScrollView>
@@ -390,7 +334,7 @@ export default function SessionFormScreen() {
   const [labId, setLabId] = useState<string | null>(null);
   const {
     labs,
-    assignedLabs,
+    memberships,
     scopeKeys,
     praktikanMembers,
     loading: labsLoading,
@@ -430,48 +374,47 @@ export default function SessionFormScreen() {
   // Sesi lama (sprint 2) belum punya labId: cocokkan otomatis lewat nama ruang.
   useEffect(() => {
     if (labId || !ruang) return;
-    const match = findLabForSession({ labId: null, ruang }, assignedLabs);
+    const match = findLabForSession({ labId: null, ruang }, labs);
     if (match) setLabId(match.id);
-  }, [assignedLabs, labId, ruang]);
+  }, [labs, labId, ruang]);
 
-  const selectedLab = labId ? assignedLabs.find((lab) => lab.id === labId) : undefined;
+  // Daftar kelas yang diampu (unik per lab + mata kuliah + kelas).
+  const kelasTugas = useMemo<KelasTugas[]>(() => {
+    const map = new Map<string, KelasTugas>();
+    memberships.forEach((m) => {
+      const lab = labs.find((l) => l.id === m.labId);
+      if (!lab || !m.slot) return;
+      const key = scopeKey(m.labId, m.slot);
+      if (!map.has(key)) map.set(key, { key, lab, mataKuliah: m.mataKuliah, kelas: m.kelas, slot: m.slot });
+    });
+    return [...map.values()].sort((a, b) =>
+      `${a.mataKuliah} ${a.kelas} ${a.lab.nama}`.localeCompare(`${b.mataKuliah} ${b.kelas} ${b.lab.nama}`),
+    );
+  }, [memberships, labs]);
 
-  const labPraktikan = selectedLab
-    ? praktikanMembers.filter((m) => m.labId === selectedLab.id)
+  const selectedLab = labId ? labs.find((lab) => lab.id === labId) : undefined;
+  const currentSlot = kelasSlot(praktikum, kelas);
+  const currentTugas = kelasTugas.find((t) => t.lab.id === labId && t.slot === currentSlot);
+
+  // Praktikan yang bisa dipilih: hanya anggota kelas ini (lab + mata kuliah + kelas).
+  const labPraktikan = currentTugas
+    ? praktikanMembers.filter((m) => m.labId === currentTugas.lab.id && m.slot === currentTugas.slot)
     : [];
 
-  function autoSelectForLabAndKelas(lab: Lab, targetKelas: string) {
-    const labRoster = praktikanMembers.filter((m) => m.labId === lab.id);
-    const k = normalizeKelas(targetKelas);
-    if (!k) return labRoster.map((m) => m.uid);
-    const hasScopedKelas = labRoster.some((m) => normalizeKelas(m.kelas) !== '');
-    if (!hasScopedKelas) return labRoster.map((m) => m.uid);
-    const matching = labRoster.filter((m) => !m.kelas || kelasKey(m.kelas) === kelasKey(k));
-    return (matching.length > 0 ? matching : labRoster).map((m) => m.uid);
-  }
-
-  function chooseLab(lab: Lab) {
-    setLabId(lab.id);
-    setRuang(lab.nama);
+  function chooseTugas(item: KelasTugas) {
+    setLabId(item.lab.id);
+    setRuang(item.lab.nama);
+    setPraktikum(item.mataKuliah);
+    setKelas(item.kelas);
+    const roster = praktikanMembers
+      .filter((m) => m.labId === item.lab.id && m.slot === item.slot)
+      .map((m) => m.uid);
     if (!isEdit) {
-      if (!praktikum && lab.mataKuliah) setPraktikum(lab.mataKuliah);
-      const nextKelas = !kelas && lab.kelas ? lab.kelas : kelas;
-      if (!kelas && lab.kelas) setKelas(lab.kelas);
-      setSelected(autoSelectForLabAndKelas(lab, nextKelas));
+      // Sesi baru: semua praktikan kelas ini otomatis terpilih.
+      setSelected([...new Set(roster)]);
     } else {
-      const allowedUids = new Set(praktikanMembers.filter((m) => m.labId === lab.id).map((m) => m.uid));
-      setSelected((prev) => prev.filter((id) => allowedUids.has(id)));
-    }
-  }
-
-  function chooseKelas(nextKelas: string) {
-    const normalized = normalizeKelas(nextKelas) || nextKelas.trim();
-    setKelas(normalized);
-    if (!isEdit && selectedLab) {
-      const hasScopedKelas = labPraktikan.some((m) => normalizeKelas(m.kelas) !== '');
-      if (hasScopedKelas) {
-        setSelected(autoSelectForLabAndKelas(selectedLab, normalized));
-      }
+      const allowed = new Set(roster);
+      setSelected((prev) => prev.filter((uid) => allowed.has(uid)));
     }
   }
 
@@ -481,8 +424,8 @@ export default function SessionFormScreen() {
 
   async function submit() {
     // Sesi harus berada di kelas yang diampu: lab + mata kuliah + kelas.
-    if (selectedLab && !isSessionInLabs({ labId: selectedLab.id, ruang: selectedLab.nama, praktikum, kelas }, labs, scopeKeys)) {
-      setMessage('Kamu hanya dapat membuat atau mengubah sesi untuk kelas yang kamu ampu (lab, mata kuliah, dan kelas harus sesuai penugasan Aslab).');
+    if (!currentTugas) {
+      setMessage('Pilih kelas yang kamu ampu terlebih dahulu (lab, mata kuliah, dan kelas sesuai penugasan Aslab).');
       return;
     }
     const allowedUids = new Set(labPraktikan.map((m) => m.uid));
@@ -544,11 +487,6 @@ export default function SessionFormScreen() {
   const filtered = labPraktikan.filter(
     (u) => u.nama.toLowerCase().includes(keyword) || u.nim.includes(keyword),
   );
-  const baseKelasOptions: string[] = [...KELAS_OPTIONS];
-  const kelasOptions = kelas && !baseKelasOptions.includes(kelas) ? [...baseKelasOptions, kelas] : baseKelasOptions;
-  const praktikumOptions = praktikum && !PRAKTIKUM_OPTIONS.includes(praktikum)
-    ? [...PRAKTIKUM_OPTIONS, praktikum]
-    : PRAKTIKUM_OPTIONS;
 
   const notAllowed = role !== 'ASISTEN';
   const outOfScope = isEdit && !!editing && !labsLoading && !isSessionInAsprakScope(editing, labs, scopeKeys);
@@ -586,26 +524,24 @@ export default function SessionFormScreen() {
                 {notAllowed
                   ? 'Masuk dengan akun asisten untuk menambah atau mengubah sesi.'
                   : outOfScope
-                    ? 'Asprak hanya dapat mengelola sesi pada laboratorium yang ditetapkan oleh Aslab.'
+                    ? 'Asprak hanya dapat mengelola sesi pada kelas yang ditugaskan oleh Aslab.'
                     : 'Sesi ini mungkin sudah dihapus.'}
               </Text>
             </View>
           ) : (
             <View style={styles.form}>
               <PillSelect
-                label="Nama praktikum"
-                value={praktikum}
-                placeholder="Nama Praktikum"
+                label="Kelas yang diampu"
+                value={praktikum && kelas ? `${praktikum} · ${kelasLabel(kelas)}` : ''}
+                placeholder="Pilih kelas yang kamu ampu"
                 icon="chevron-down"
-                onPress={() => setPicker('praktikum')}
+                onPress={() => setPicker('tugas')}
               />
-              <PillSelect
-                label="Kelas"
-                value={kelas ? `Kelas ${kelas}` : ''}
-                placeholder="Kelas"
-                icon="chevron-down"
-                onPress={() => setPicker('kelas')}
-              />
+              {!!praktikum && !!kelas && !currentTugas && !labsLoading && (
+                <Text style={[styles.hint, styles.hintError]}>
+                  {praktikum} · {kelasLabel(kelas)} di {ruang || 'ruang ini'} bukan kelas yang kamu ampu. Pilih ulang dari daftar.
+                </Text>
+              )}
 
               <View style={styles.rows}>
                 <Row label="Tanggal">
@@ -636,16 +572,16 @@ export default function SessionFormScreen() {
                     compact
                     label="Ruangan"
                     value={selectedLab ? selectedLab.nama : ruang}
-                    placeholder="Pilih lab"
+                    placeholder="Ikut kelas"
                     icon="chevron-down"
-                    onPress={() => setPicker('ruang')}
+                    onPress={() => setPicker('tugas')}
                   />
                 </Row>
                 {selectedLab ? (
                   <Text style={styles.hint}>{selectedLab.gedung} · radius presensi {selectedLab.radius} m</Text>
                 ) : !!ruang && !labsLoading ? (
                   <Text style={[styles.hint, styles.hintError]}>
-                    Ruang &quot;{ruang}&quot; belum terdaftar sebagai laboratorium. Pilih ulang dari daftar.
+                    Ruang &quot;{ruang}&quot; belum terdaftar sebagai laboratorium. Pilih ulang kelas dari daftar.
                   </Text>
                 ) : null}
 
@@ -706,14 +642,14 @@ export default function SessionFormScreen() {
                       onChangeText={setSearch}
                     />
                   </View>
-                  {!selectedLab ? (
+                  {!currentTugas ? (
                     <Text style={styles.helper}>
-                      Pilih ruangan lab terlebih dahulu untuk menampilkan daftar praktikan lab tersebut.
+                      Pilih kelas yang kamu ampu terlebih dahulu untuk menampilkan daftar praktikannya.
                     </Text>
                   ) : filtered.length === 0 ? (
                     <Text style={styles.helper}>
                       {labPraktikan.length === 0
-                        ? 'Belum ada praktikan di lab ini. Hubungi Aslab untuk menambahkan praktikan.'
+                        ? 'Belum ada praktikan di kelas ini. Hubungi Aslab untuk menambahkan praktikan.'
                         : 'Tidak ada praktikan yang cocok dengan pencarian.'}
                     </Text>
                   ) : null}
@@ -775,29 +711,13 @@ export default function SessionFormScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <OptionSheet
-        visible={picker === 'praktikum'}
-        title="Nama praktikum"
-        options={praktikumOptions}
-        value={praktikum}
-        onSelect={setPraktikum}
-        onClose={() => setPicker(null)}
-      />
-      <OptionSheet
-        visible={picker === 'kelas'}
-        title="Kelas"
-        options={kelasOptions}
-        value={kelas}
-        onSelect={chooseKelas}
-        onClose={() => setPicker(null)}
-      />
-      <LabSheet
-        visible={picker === 'ruang'}
-        labs={assignedLabs}
+      <KelasSheet
+        visible={picker === 'tugas'}
+        items={kelasTugas}
         loading={labsLoading}
         error={labsError}
-        value={selectedLab ? selectedLab.id : null}
-        onSelect={chooseLab}
+        value={currentTugas ? currentTugas.key : null}
+        onSelect={chooseTugas}
         onClose={() => setPicker(null)}
       />
       <CalendarSheet

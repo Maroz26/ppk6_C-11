@@ -93,11 +93,12 @@ export default function BulkInsertScreen() {
   const { currentUser, role } = useApp() ?? {};
   const isAslab = role === 'ASLAB';
   const { labs = [] } = useLabs() ?? {};
-  const kelasSaran = useMemo(
-    () => (typeof savedKelas === 'function' ? savedKelas(labs) : kelasChoices(labs)),
-    [labs],
-  );
   const { members = [] } = useLabMembers(isAslab) ?? {};
+  // Pilihan kelas: A-D + kelas lain yang sudah tersimpan di keanggotaan.
+  const kelasSaran = useMemo(
+    () => (typeof savedKelas === 'function' ? savedKelas(members) : kelasChoices(members)),
+    [members],
+  );
 
   const [mode, setMode] = useState<BulkMode>(parseMode(params?.mode));
   const modes = BULK_MODES ?? FALLBACK_MODES;
@@ -429,7 +430,6 @@ export default function BulkInsertScreen() {
                 : labDrafts.map((d, i) => (
                     <LabRow
                       key={d.key}
-                      kelasNames={kelasSaran}
                       index={i + 1}
                       draft={d}
                       errors={labChecks[d.key] ?? []}
@@ -517,16 +517,14 @@ function RowShell({ index, decision, errors, summary, onDecision, onRemove, chil
   );
 }
 
-function LabRow({ index, draft, errors, kelasNames, onPatch, onRemove }: {
+function LabRow({ index, draft, errors, onPatch, onRemove }: {
   index: number;
   draft: LabDraft;
-  kelasNames: string[];
   errors: string[];
   onPatch: (patch: Partial<LabDraft>) => void;
   onRemove: () => void;
 }) {
   const blank = (v: string) => v.trim() === '';
-  const selectedKelas = normalizeKelas(draft.kelas);
   const selectedLabKey = draft.nama.trim().toLowerCase();
 
   function applyPreset(preset: LabPreset) {
@@ -547,7 +545,7 @@ function LabRow({ index, draft, errors, kelasNames, onPatch, onRemove }: {
       index={index}
       decision={draft.decision}
       errors={errors}
-      summary={`${draft.nama || '(tanpa lokasi)'}${draft.mataKuliah ? ` · ${draft.mataKuliah}` : ''}${draft.kelas ? ` · ${kelasLabel(draft.kelas)}` : ''}`}
+      summary={`${draft.nama || '(tanpa lokasi)'}${draft.gedung ? ` · ${draft.gedung}` : ''}`}
       onDecision={(decision) => onPatch({ decision })}
       onRemove={onRemove}
     >
@@ -568,26 +566,6 @@ function LabRow({ index, draft, errors, kelasNames, onPatch, onRemove }: {
           );
         })}
       </View>
-      <MiniField label="Mata kuliah (opsional)" value={draft.mataKuliah} onChangeText={(v) => onPatch({ mataKuliah: v })} placeholder="Pemrograman Web" />
-      <MiniField label="Kelas (opsional)" value={draft.kelas} onChangeText={(v) => onPatch({ kelas: v })} placeholder="Kelas A" />
-      {kelasNames.length > 0 && (
-        <View style={styles.suggest}>
-          {kelasNames.slice(0, 8).map((k) => {
-            const active = selectedKelas !== '' && kelasKey(selectedKelas) === kelasKey(k);
-            return (
-              <Pressable
-                key={k}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => onPatch({ kelas: k })}
-                style={[styles.suggestChip, active && styles.suggestChipActive]}
-              >
-                <Text style={[styles.suggestText, active && styles.suggestTextActive]}>{kelasLabel(k)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
       <MiniField label="Gedung / lokasi" value={draft.gedung} onChangeText={(v) => onPatch({ gedung: v })} invalid={blank(draft.gedung)} />
       <View style={styles.row}>
         <View style={styles.flex}>
@@ -680,7 +658,7 @@ function MemberRow({ index, draft, check, labNames, kelasNames, onPatch, onRemov
           })}
         </View>
       )}
-      <MiniField label="Kelas (opsional)" value={draft.kelas} onChangeText={(v) => onPatch({ kelas: v })} placeholder="Kelas A" />
+      <MiniField label="Kelas" value={draft.kelas} onChangeText={(v) => onPatch({ kelas: v })} placeholder="Kelas A" invalid={draft.kelas.trim() === ''} />
       {kelasNames.length > 0 && (
         <View style={styles.suggest}>
           {kelasNames.slice(0, 8).map((k) => {
@@ -699,7 +677,7 @@ function MemberRow({ index, draft, check, labNames, kelasNames, onPatch, onRemov
           })}
         </View>
       )}
-      <MiniField label="Mata kuliah (opsional)" value={draft.mataKuliah} onChangeText={(v) => onPatch({ mataKuliah: v })} />
+      <MiniField label="Mata kuliah" value={draft.mataKuliah} onChangeText={(v) => onPatch({ mataKuliah: v })} placeholder="Pemrograman Web" invalid={draft.mataKuliah.trim() === ''} />
     </RowShell>
   );
 }

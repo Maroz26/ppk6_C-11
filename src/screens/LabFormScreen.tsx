@@ -12,7 +12,6 @@ import { useLabs } from '../hooks/useLabs';
 import {
   createLab,
   getLabById,
-  kelasConflictMessage,
   labErrorMessage,
   LabInput,
   RADIUS_DEFAULT,
@@ -33,7 +32,6 @@ import {
 } from '../services/locationService';
 import { color, font, radius as r } from '../theme/tokens';
 import { isValidCoordinate, parseCoordinateText } from '../utils/geo';
-import { kelasChoices, kelasKey, kelasLabel, normalizeKelas } from '../utils/kelas';
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -82,8 +80,6 @@ export default function LabFormScreen() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [radius, setRadius] = useState(String(RADIUS_DEFAULT));
-  const [mataKuliah, setMataKuliah] = useState('');
-  const [kelas, setKelas] = useState('');
   const [toleransi, setToleransi] = useState(String(TOLERANSI_DEFAULT));
 
   const [loading, setLoading] = useState(!!editingId);
@@ -112,8 +108,6 @@ export default function LabFormScreen() {
         setLatitude(String(lab.latitude));
         setLongitude(String(lab.longitude));
         setRadius(String(lab.radius));
-        setMataKuliah(lab.mataKuliah);
-        setKelas(lab.kelas);
         setToleransi(String(lab.toleransiMenit));
       })
       .catch((err) => active && setMessage(labErrorMessage(err)))
@@ -175,9 +169,6 @@ export default function LabFormScreen() {
     (lab) => lab.id !== editingId && lab.nama.trim().toLowerCase() === nama.trim().toLowerCase(),
   );
 
-  // Satu kelas pada satu mata kuliah hanya boleh di satu lab.
-  const kelasConflict = kelasConflictMessage({ nama, mataKuliah, kelas }, labs, editingId);
-  const kelasSaran = kelasChoices(labs);
 
   // Mengisi koordinat dari GPS perangkat. Paling akurat kalau asisten berdiri di dalam lab.
   async function fillFromMyLocation() {
@@ -224,8 +215,6 @@ export default function LabFormScreen() {
       latitude: lat,
       longitude: lng,
       radius: toNumber(radius),
-      mataKuliah,
-      kelas,
       toleransiMenit: toNumber(toleransi),
     };
     const invalid = validateLab(input);
@@ -235,10 +224,6 @@ export default function LabFormScreen() {
     }
     if (duplicate) {
       setMessage('Nama lokasi sudah dipakai. Gunakan nama lain.');
-      return;
-    }
-    if (kelasConflict) {
-      setMessage(kelasConflict);
       return;
     }
 
@@ -294,31 +279,10 @@ export default function LabFormScreen() {
         </Section>
       )}
 
-      <Section title="Identitas Lab" hint="Nama lokasi harus sama dengan nama ruang yang dipilih di jadwal.">
+      <Section title="Identitas Lab" hint="Lab adalah ruang fisik. Mata kuliah & kelas yang memakai ruang ini diatur lewat Bulk Insert praktikan/asprak.">
         <Field label="Nama lokasi" value={nama} onChangeText={setNama} placeholder="Lab C" />
         {duplicate && <Text style={styles.hintError}>Nama ini sudah dipakai lab lain.</Text>}
         <Field label="Gedung / lokasi" value={gedung} onChangeText={setGedung} placeholder="Gedung E FSM" />
-        <Field label="Mata kuliah (opsional)" value={mataKuliah} onChangeText={setMataKuliah} placeholder="Pemrograman Web" />
-        <Field label="Kelas (opsional)" value={kelas} onChangeText={setKelas} placeholder="Kelas A" />
-        {kelasSaran.length > 0 && (
-          <View style={styles.chips}>
-            {kelasSaran.slice(0, 8).map((k) => {
-              const active = normalizeKelas(kelas) !== '' && kelasKey(kelas) === kelasKey(k);
-              return (
-                <Pressable
-                  key={k}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setKelas(k)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{kelasLabel(k)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-        {!!kelasConflict && <Text style={styles.hintError}>{kelasConflict}</Text>}
         <Field label="Deskripsi (opsional)" value={deskripsi} onChangeText={setDeskripsi} placeholder="Lantai 2, sebelah ruang dosen" multiline />
       </Section>
 

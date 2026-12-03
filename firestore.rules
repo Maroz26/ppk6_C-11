@@ -54,6 +54,9 @@ service cloud.firestore {
         && request.resource.data.dibuatOleh == request.auth.uid;
       allow update: if isAsisten()
         && request.resource.data.dibuatOleh == resource.data.dibuatOleh;
+      // Aslab hanya boleh menyelaraskan daftar peserta saat memindah/mengeluarkan praktikan.
+      allow update: if isAslab()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enrolledStudents']);
       allow delete: if isAsisten()
         && resource.data.dibuatOleh == request.auth.uid;
     }
@@ -99,8 +102,8 @@ service cloud.firestore {
         && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
         && d.radius is number && d.radius >= 10 && d.radius <= 500
         && d.diperbaruiOleh == request.auth.uid
-        && d.get('mataKuliah', '') is string
-        && d.get('kelas', '') is string
+        // Lab = ruang fisik; mata kuliah & kelas disimpan di labMembers, bukan di lab.
+        && !d.keys().hasAny(['mataKuliah', 'kelas'])
         && d.get('toleransiMenit', 0) is number
         && d.get('toleransiMenit', 0) >= 0 && d.get('toleransiMenit', 0) <= 120;
     }
@@ -119,7 +122,8 @@ service cloud.firestore {
         && d.peran in ['PRAKTIKAN', 'ASPRAK']
         && d.nama is string && d.nim is string
         && d.get('email', '') is string
-        && d.get('kelas', '') is string
+        && d.kelas is string && d.kelas.size() > 0
+        && d.mataKuliah is string && d.mataKuliah.size() > 0
         // slot = kelasSlot(mataKuliah, kelas), mis. "pemrograman-web--a" (src/utils/kelas.ts)
         && d.slot is string && d.slot.matches('^[a-z0-9-]+--[a-z0-9-]+$')
         && d.ditambahkanOleh == request.auth.uid;

@@ -173,7 +173,7 @@ export default function AsprakSessionScreen() {
                     <StatusPill label={`${count} praktikan`} tone="info" />
                   </View>
                   <Text style={styles.labMeta}>
-                    {[lab.gedung, lab.mataKuliah, kelasLabel(lab.kelas)].filter(Boolean).join(' · ')}
+                    {lab.gedung || 'Ruang praktikum'}
                   </Text>
                   <Text style={styles.labMeta}>
                     Radius {lab.radius} m · Toleransi keterlambatan {grace} menit · Denda {formatRupiah(FIXED_FINE_NOMINAL)}

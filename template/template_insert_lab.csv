@@ -1,3 +1,3 @@
-﻿mata_kuliah,kelas,nama_lokasi,gedung,latitude,longitude,radius,toleransi_menit,deskripsi
-Pemrograman Web,Kelas A,Lab B,Departemen Informatika,-7.048303,110.440741,50,15,Praktikum Pemrograman Web
-Basis Data,Kelas B,Lab AP,Departemen Informatika,-7.049046,110.441702,50,15,Praktikum Basis Data
+﻿nama_lokasi,gedung,latitude,longitude,radius,toleransi_menit,deskripsi
+Lab B,Departemen Informatika,-7.048303,110.440741,50,15,Lantai 2
+Lab AP,Departemen Informatika,-7.049046,110.441702,50,15,Lantai 3

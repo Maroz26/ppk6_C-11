@@ -13,13 +13,13 @@ import { StatusPill } from '../components/ui/StatusPill';
 import { useApp } from '../context/AppContext';
 import { useLabMembers } from '../hooks/useLabMembers';
 import { useLabs } from '../hooks/useLabs';
-import { deleteLab, isLabUsable, labErrorMessage, moveMember, removeMember } from '../services/labService';
+import { deleteLab, isLabUsable, labErrorMessage, listMoveTargets, moveMember, MoveTarget, removeMember } from '../services/labService';
 import { color, font, radius, shadow } from '../theme/tokens';
 import { Lab, LabMember, LabMemberRole } from '../types';
-import { kelasLabel, kelasSlot } from '../utils/kelas';
+import { kelasLabel } from '../utils/kelas';
 
 type MemberAction =
-  | { kind: 'move'; member: LabMember; target: Lab }
+  | { kind: 'move'; member: LabMember; target: MoveTarget }
   | { kind: 'remove'; member: LabMember };
 
 const BULK_SHORTCUTS: { mode: 'lab' | 'praktikan' | 'asprak'; label: string; icon: keyof typeof Feather.glyphMap }[] = [
@@ -48,8 +48,13 @@ export default function LabManagementScreen() {
   const [actionError, setActionError] = useState('');
 
   const counts = useMemo(() => {
+    // Hitung orang unik per lab: satu orang bisa punya beberapa kelas di lab yang sama.
+    const seen = new Set<string>();
     const map = new Map<string, { praktikan: number; asprak: number }>();
     members.forEach((m) => {
+      const key = `${m.labId}::${m.peran}::${m.uid}`;
+      if (seen.has(key)) return;
+      seen.add(key);
       const c = map.get(m.labId) ?? { praktikan: 0, asprak: 0 };
       if (m.peran === 'PRAKTIKAN') c.praktikan += 1;
       else c.asprak += 1;
@@ -94,7 +99,7 @@ export default function LabManagementScreen() {
     setActionError('');
     try {
       if (action.kind === 'move') await moveMember(action.member, action.target, currentUser.id);
-      else await removeMember(action.member.id);
+      else await removeMember(action.member);
       setAction(null);
       setMovingMember(null);
     } catch (err) {
@@ -104,6 +109,7 @@ export default function LabManagementScreen() {
     }
   }
 
+  const moveTargets = movingMember ? listMoveTargets(movingMember, labs, members) : [];
   const sheetMembers = sheetLab
     ? members.filter((m) => m.labId === sheetLab.id && m.peran === tab)
     : [];
@@ -184,11 +190,7 @@ export default function LabManagementScreen() {
                 </Pressable>
               </View>
               <Text style={styles.title}>{lab.nama}</Text>
-              {!!(lab.mataKuliah || lab.kelas) && (
-                <Text style={styles.mk}>
-                  {[lab.mataKuliah, kelasLabel(lab.kelas)].filter(Boolean).join(' · ')}
-                </Text>
-              )}
+              {!!lab.gedung && <Text style={styles.mk}>{lab.gedung}</Text>}
 
               <View style={styles.pills}>
                 <StatusPill label={`Radius ${lab.radius} m`} tone="info" />
@@ -327,43 +329,35 @@ export default function LabManagementScreen() {
         {sheetLab && movingMember && (
           <View style={styles.sheetBody}>
             <Text style={styles.helper}>
-              Memindahkan {movingMember.nama} dari {sheetLab.nama}. Jadwal dan sesi tidak ikut berpindah.
+              Memindahkan {movingMember.nama} dari {movingMember.mataKuliah} · {kelasLabel(movingMember.kelas)} ({sheetLab.nama}) ke kelas lain pada mata kuliah yang sama.
             </Text>
             <ScrollView style={styles.list} nestedScrollEnabled showsVerticalScrollIndicator>
-              {labs.filter((l) => l.id !== sheetLab.id).map((lab) => {
-                // Sama dengan perhitungan slot di moveMember (labService).
-                const targetSlot = kelasSlot(
-                  movingMember.mataKuliah || lab.mataKuliah,
-                  lab.kelas || movingMember.kelas,
-                );
-                const already = members.some(
-                  (m) => m.uid === movingMember.uid && m.labId === lab.id && m.slot === targetSlot,
-                );
-                return (
-                  <Pressable
-                    key={lab.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: already }}
-                    disabled={already}
-                    onPress={() => {
-                      setActionError('');
-                      setAction({ kind: 'move', member: movingMember, target: lab });
-                    }}
-                    style={({ pressed }) => [styles.targetRow, already && styles.disabled, pressed && styles.pressed]}
-                  >
-                    <View style={styles.flex}>
-                      <Text style={styles.memberName} numberOfLines={1}>{lab.nama}</Text>
-                      <Text style={styles.memberNim} numberOfLines={1}>
-                        {already
-                          ? 'Sudah terdaftar di lab ini'
-                          : [lab.gedung, lab.mataKuliah, kelasLabel(lab.kelas)].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    <Feather name="chevron-right" size={18} color={color.purpleInk} />
-                  </Pressable>
-                );
-              })}
-              {labs.length <= 1 && <Text style={styles.helper}>Belum ada lab lain sebagai tujuan.</Text>}
+              {moveTargets.map((t) => (
+                <Pressable
+                  key={t.key}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActionError('');
+                    setAction({ kind: 'move', member: movingMember, target: t });
+                  }}
+                  style={({ pressed }) => [styles.targetRow, pressed && styles.pressed]}
+                >
+                  <View style={styles.flex}>
+                    <Text style={styles.memberName} numberOfLines={1}>
+                      {t.mataKuliah} · {kelasLabel(t.kelas)}
+                    </Text>
+                    <Text style={styles.memberNim} numberOfLines={1}>
+                      {[t.lab.nama, t.lab.gedung].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color={color.purpleInk} />
+                </Pressable>
+              ))}
+              {moveTargets.length === 0 && (
+                <Text style={styles.helper}>
+                  Belum ada kelas lain untuk {movingMember.mataKuliah || 'mata kuliah ini'}. Tambahkan kelasnya lewat Bulk Insert dulu.
+                </Text>
+              )}
             </ScrollView>
             <Pressable
               accessibilityRole="button"
@@ -384,7 +378,7 @@ export default function LabManagementScreen() {
           !action
             ? ''
             : action.kind === 'move'
-              ? `${action.member.nama} akan dipindah ke ${action.target.nama}. Jadwal dan sesi tidak ikut berpindah.`
+              ? `${action.member.nama} akan dipindah ke ${action.target.mataKuliah} ${kelasLabel(action.target.kelas)} (${action.target.lab.nama}). Sesi kelas yang belum dibuka ikut disesuaikan.`
               : `${action.member.nama} dikeluarkan dari lab ini. Akun dan riwayat presensinya tidak dihapus.`
         }
         confirmLabel={action?.kind === 'move' ? 'Pindahkan' : 'Keluarkan'}

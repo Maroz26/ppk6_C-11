@@ -30,7 +30,6 @@ import {
   ScheduleRow,
 } from '../utils/aslabDashboard';
 import { namaHari, tanggalPendek } from '../utils/dateId';
-import { kelasLabel } from '../utils/kelas';
 import { formatEntryTime, STATUS_LABEL } from '../utils/labActivity';
 
 const theme = roleTheme.asisten;
@@ -192,8 +191,7 @@ export default function AslabDashboardScreen() {
                   </Text>
                   <Text style={styles.rowMeta} numberOfLines={1}>
                     {praktikan} praktikan · {asprak} asprak
-                    {lab.mataKuliah ? ` · ${lab.mataKuliah}` : ''}
-                    {lab.kelas ? ` · ${kelasLabel(lab.kelas)}` : ''}
+                    {lab.gedung ? ` · ${lab.gedung}` : ''}
                   </Text>
                 </View>
                 <StatusPill

@@ -69,7 +69,7 @@ export type AttendanceResult =
 // labs/{labId}                      -> Lab (lokasi & radius acuan presensi)
 // labSchedule/{sessionId}           -> LabScheduleEntry (salinan jadwal tanpa data peserta)
 // ===== Tambahan Sprint 4 =====
-// labMembers/{labId}_{uid}          -> LabMember (praktikan & asprak yang terdaftar di sebuah lab)
+// labMembers/{labId}_{slot}_{uid}   -> LabMember (praktikan & asprak per kelas)
 // fines/{sessionId}_{uid}           -> Fine (tagihan denda; ditulis billingService P2)
 // payments/{orderId}                -> Payment (transaksi Midtrans; HANYA ditulis server P3)
 // config/payment                    -> PaymentConfig (URL backend; HANYA ditulis server P3)
@@ -126,15 +126,15 @@ export type Lab = {
   radius: number;
   diperbaruiOleh: string;
   diperbaruiPada: string;
-  // Sprint 4 (Aslab). Lab lama belum punya field ini; labService mengisi nilai bawaan.
-  mataKuliah: string;      // mata kuliah bawaan yang memakai lab ini (boleh kosong jika lab dipakai bersama)
-  kelas: string;           // kelas bawaan pada lab ini, mis. "A" (tampil "Kelas A"); boleh kosong jika lab dipakai banyak kelas
+  // Sprint 4 (Aslab). Lab = RUANG FISIK saja (Lab A, AP, B, C, D). Mata kuliah & kelas
+  // tidak disimpan di sini, tetapi di labMembers (satu ruang dipakai banyak kelas).
+  // Lab lama belum punya field ini; labService mengisi nilai bawaan.
   toleransiMenit: number;  // batas toleransi keterlambatan presensi, menit setelah jamMulai
 };
 
-// Keanggotaan sebuah lab (Sprint 4). Satu dokumen = satu orang di satu lab.
-// Dokumen berid {labId}_{uid}. Memindah praktikan = hapus dokumen lab asal, buat dokumen lab tujuan.
-// Jadwal/sesi TIDAK ikut berpindah.
+// Keanggotaan kelas (Sprint 4). Satu dokumen = satu orang di satu kelas (lab + mata kuliah + kelas).
+// Dokumen berid {labId}_{slot}_{uid}. Memindah praktikan = hapus dokumen kelas asal, buat dokumen
+// kelas tujuan; sesi kelas yang belum dibuka ikut diselaraskan (labService.syncUpcomingSessions).
 export type LabMemberRole = 'PRAKTIKAN' | 'ASPRAK';
 
 export type LabMember = {

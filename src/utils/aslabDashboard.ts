@@ -115,8 +115,9 @@ export function buildDashboard(input: {
   const labStatus: LabStatusRow[] = labs.map((lab) => ({
     lab,
     activity: getLabActivity(lab, entries, now),
-    praktikan: members.filter((m) => m.labId === lab.id && m.peran === 'PRAKTIKAN').length,
-    asprak: members.filter((m) => m.labId === lab.id && m.peran === 'ASPRAK').length,
+    // Orang unik per lab (satu orang bisa punya beberapa kelas di lab yang sama).
+    praktikan: new Set(members.filter((m) => m.labId === lab.id && m.peran === 'PRAKTIKAN').map((m) => m.uid)).size,
+    asprak: new Set(members.filter((m) => m.labId === lab.id && m.peran === 'ASPRAK').map((m) => m.uid)).size,
   }));
 
   const rows: ScheduleRow[] = [];
