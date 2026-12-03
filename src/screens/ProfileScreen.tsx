@@ -1,5 +1,6 @@
 // src/screens/ProfileScreen.tsx
 // Profil pengguna (praktikan & asisten): data akun dan tombol keluar.
+// Sprint 4: praktikan punya pintasan ke Denda & Pembayaran dan Riwayat Pembayaran.
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,7 +13,10 @@ import { color, font, layout, radius } from '../theme/tokens';
 
 export default function ProfileScreen() {
   const { currentUser, role, logout } = useApp();
-  const home = role === 'ASISTEN' ? '/asisten' : '/praktikan';
+  const isAslab = role === 'ASLAB';
+  const isStaff = role === 'ASISTEN' || isAslab; // tema oranye/lavender untuk non-praktikan
+  const home = isAslab ? '/aslab' : role === 'ASISTEN' ? '/asisten' : '/praktikan';
+  const roleLabel = isAslab ? 'Asisten laboratorium' : role === 'ASISTEN' ? 'Asisten praktikum' : 'Praktikan';
 
   function handleLogout() {
     logout();
@@ -23,8 +27,17 @@ export default function ProfileScreen() {
     { icon: 'user', label: 'Nama', value: currentUser?.nama ?? '-' },
     { icon: 'hash', label: 'NIM', value: currentUser?.nim ?? '-' },
     { icon: 'mail', label: 'Email', value: currentUser?.email ?? '-' },
-    { icon: 'award', label: 'Peran', value: role === 'ASISTEN' ? 'Asisten' : 'Praktikan' },
+    { icon: 'award', label: 'Peran', value: isAslab ? 'Aslab' : role === 'ASISTEN' ? 'Asisten' : 'Praktikan' },
   ];
+
+  // Pintasan khusus praktikan (Sprint 4).
+  const links: { icon: keyof typeof Feather.glyphMap; label: string; href: '/pembayaran' | '/pembayaran/riwayat' }[] =
+    role === 'PRAKTIKAN'
+      ? [
+          { icon: 'credit-card', label: 'Denda & Pembayaran', href: '/pembayaran' },
+          { icon: 'clock', label: 'Riwayat Pembayaran', href: '/pembayaran/riwayat' },
+        ]
+      : [];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -34,7 +47,7 @@ export default function ProfileScreen() {
         <View style={styles.identity}>
           <Image source={images.mascotHead} style={styles.mascot} resizeMode="contain" />
           <Text style={styles.name} numberOfLines={2}>{currentUser?.nama ?? '-'}</Text>
-          <Text style={styles.role}>{role === 'ASISTEN' ? 'Asisten praktikum' : 'Praktikan'}</Text>
+          <Text style={styles.role}>{roleLabel}</Text>
         </View>
 
         <View style={styles.card}>
@@ -47,6 +60,23 @@ export default function ProfileScreen() {
           ))}
         </View>
 
+        {links.length > 0 && (
+          <View style={styles.card}>
+            {links.map((link, index) => (
+              <Pressable
+                key={link.href}
+                accessibilityRole="button"
+                onPress={() => router.push(link.href)}
+                style={({ pressed }) => [styles.row, index > 0 && styles.rowBorder, pressed && styles.pressed]}
+              >
+                <Feather name={link.icon} size={18} color={color.purpleDeep} />
+                <Text style={styles.linkLabel}>{link.label}</Text>
+                <Feather name="chevron-right" size={18} color={color.muted} />
+              </Pressable>
+            ))}
+          </View>
+        )}
+
         <Pressable
           accessibilityRole="button"
           onPress={handleLogout}
@@ -58,9 +88,10 @@ export default function ProfileScreen() {
       </ScrollView>
       <BottomNav
         active="profile"
-        tone={role === 'ASISTEN' ? 'asisten' : 'praktikan'}
-        mascotPlus={role === 'ASISTEN'}
-        onMascot={role === 'ASISTEN' ? () => router.push('/sesi/form') : undefined}
+        tone={isStaff ? 'asisten' : 'praktikan'}
+        mascotPlus={isStaff}
+        mascotLabel={isAslab ? 'Tambah lab' : undefined}
+        onMascot={isAslab ? () => router.push('/lab/form') : role === 'ASISTEN' ? () => router.push('/sesi/form') : undefined}
         onHome={() => router.replace(home)}
         onProfile={() => {}}
       />
@@ -85,6 +116,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14 },
   rowBorder: { borderTopWidth: 1, borderTopColor: color.divider },
   rowLabel: { width: 56, fontFamily: font.medium, fontSize: 13, color: color.muted },
+  linkLabel: { flex: 1, fontFamily: font.semibold, fontSize: 14, color: color.ink },
   rowValue: { flex: 1, fontFamily: font.semibold, fontSize: 14, color: color.ink, textAlign: 'right' },
   logout: {
     flexDirection: 'row',

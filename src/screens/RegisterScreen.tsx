@@ -14,6 +14,7 @@ import { Role } from '../types';
 const ROLES: { value: Role; label: string }[] = [
   { value: 'PRAKTIKAN', label: 'Praktikan' },
   { value: 'ASISTEN', label: 'Asisten' },
+  { value: 'ASLAB', label: 'Aslab' },
 ];
 
 export default function RegisterScreen() {

@@ -135,7 +135,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   // Daftar praktikan realtime dari koleksi users. Hanya asisten yang diizinkan rules.
   useEffect(() => {
-    if (!userId || userRole !== 'ASISTEN') {
+    if (!userId || (userRole !== 'ASISTEN' && userRole !== 'ASLAB')) {
       setPraktikanList([]);
       return;
     }

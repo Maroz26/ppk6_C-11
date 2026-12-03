@@ -16,24 +16,27 @@ service cloud.firestore {
       return signedIn() && myRole() == 'ASISTEN';
     }
 
-    function isAslab() {
-      return signedIn() && myRole() == 'ASLAB';
-    }
-
     function isPraktikan() {
       return signedIn() && myRole() == 'PRAKTIKAN';
     }
 
+    // Sprint 4: Aslab (asisten laboratorium) mengelola lab dan keanggotaan lab.
+    function isAslab() {
+      return signedIn() && myRole() == 'ASLAB';
+    }
+
+    // Sprint 4: peran pengelola (Asisten lama + Asprak/Aslab baru). Hanya dipakai di aturan
+    // denda/pembayaran agar tetap jalan walaupun nama peran baru belum final di tim.
     function isStaff() {
       return signedIn() && myRole() in ['ASISTEN', 'ASPRAK', 'ASLAB'];
     }
 
     // Profil pengguna: dibuat sendiri saat register, peran tidak bisa diganti.
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAsisten());
+      allow read: if signedIn() && (request.auth.uid == uid || isAsisten() || isAslab());
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.role in ['ASISTEN', 'PRAKTIKAN']
+        && request.resource.data.role in ['ASISTEN', 'PRAKTIKAN', 'ASLAB']
         && request.resource.data.nama is string
         && request.resource.data.nim is string;
       allow update: if signedIn()
@@ -85,8 +88,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Laboratorium (Sprint 3): lokasi & radius acuan presensi dan peta.
-    // Dibaca semua pengguna yang login, dikelola asisten.
+    // Laboratorium (Sprint 3-4): lokasi, radius presensi, mata kuliah & toleransi
+    // keterlambatan. Dibaca semua pengguna yang login, dikelola Aslab.
     function validLab(d) {
       return d.nama is string && d.nama.size() > 0
         && d.gedung is string
@@ -94,13 +97,35 @@ service cloud.firestore {
         && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
         && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
         && d.radius is number && d.radius >= 10 && d.radius <= 500
-        && d.diperbaruiOleh == request.auth.uid;
+        && d.diperbaruiOleh == request.auth.uid
+        && d.get('mataKuliah', '') is string
+        && d.get('toleransiMenit', 0) is number
+        && d.get('toleransiMenit', 0) >= 0 && d.get('toleransiMenit', 0) <= 120;
     }
 
     match /labs/{labId} {
       allow read: if signedIn();
-      allow create, update: if isAsisten() && validLab(request.resource.data);
-      allow delete: if isAsisten();
+      allow create, update: if isAslab() && validLab(request.resource.data);
+      allow delete: if isAslab();
+    }
+
+    // Keanggotaan lab (Sprint 4): praktikan & asprak per lab, id dokumen {labId}_{uid}.
+    // Ditulis hanya oleh Aslab. Setiap orang boleh membaca keanggotaannya sendiri
+    // (dipakai Asprak untuk tahu lab yang jadi tanggung jawabnya); staf membaca semua.
+    function validMember(d) {
+      return d.labId is string && d.uid is string
+        && d.peran in ['PRAKTIKAN', 'ASPRAK']
+        && d.nama is string && d.nim is string
+        && d.ditambahkanOleh == request.auth.uid;
+    }
+
+    match /labMembers/{memberId} {
+      allow read: if isStaff()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update: if isAslab()
+        && validMember(request.resource.data)
+        && memberId == request.resource.data.labId + '_' + request.resource.data.uid;
+      allow delete: if isAslab();
     }
 
     // Jadwal lab publik (Sprint 3): salinan sesi tanpa daftar peserta, untuk peta.
@@ -127,13 +152,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Keanggotaan lab (Sprint 4): Aslab menulis, Asprak membaca lab miliknya & praktikan lab.
-    match /labMembers/{memberId} {
-      allow read: if isStaff()
-        || (signedIn() && resource.data.uid == request.auth.uid);
-    }
+    // ===== Sprint 4: Denda & Pembayaran =====
 
-    // Tagihan denda (Sprint 4): id = {sessionId}_{praktikanId} -> satu tagihan per kejadian.
+    // Tagihan denda: id = {sessionId}_{praktikanId} → satu kejadian terlambat = satu tagihan.
+    // Dibuat oleh billingService (P2) dari perangkat praktikan saat presensi terlambat
+    // atau dari perangkat Asprak. Status (MENUNGGU_PEMBAYARAN / LUNAS) HANYA diubah server
+    // pembayaran (Admin SDK, tidak terikat rules), jadi client tidak bisa menandai lunas sendiri.
     function validNewFine(fineId, d) {
       return d.praktikanId is string
         && fineId == d.sessionId + '_' + d.praktikanId
@@ -143,6 +167,7 @@ service cloud.firestore {
         && d.status == 'BELUM_DIBAYAR'
         && d.dibayarPada == null
         && d.paymentOrderId == null
+        // presensi terkait harus ada (boleh ditulis dalam batch yang sama)
         && existsAfter(/databases/$(database)/documents/attendances/$(fineId));
     }
 
@@ -157,7 +182,21 @@ service cloud.firestore {
       allow create: if (isStaff() || (isPraktikan() && request.resource.data.praktikanId == request.auth.uid))
         && validNewFine(fineId, request.resource.data);
       allow update: if false;
+      // Koreksi manual (mis. izin diterima belakangan) hanya oleh staf dan hanya jika belum dibayar.
       allow delete: if isStaff() && resource.data.status == 'BELUM_DIBAYAR';
+    }
+
+    // Transaksi pembayaran Midtrans: hanya ditulis server pembayaran (Admin SDK).
+    match /payments/{orderId} {
+      allow read: if isStaff()
+        || (signedIn() && resource.data.praktikanId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Konfigurasi publik (URL server pembayaran): dibaca aplikasi, ditulis server saja.
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
   }
 }

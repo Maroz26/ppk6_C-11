@@ -5,14 +5,17 @@
 import {
   addDoc,
   collection,
-  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
+  query,
   updateDoc,
+  where,
+  writeBatch,
 } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
-import { COLLECTIONS, Lab, Session } from '../types';
+import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
 import { isValidCoordinate } from '../utils/geo';
 
 export type Unsubscribe = () => void;
@@ -25,12 +28,21 @@ export type LabInput = {
   latitude: number;
   longitude: number;
   radius: number; // meter
+  // Sprint 4
+  mataKuliah: string;
+  toleransiMenit: number; // menit setelah jamMulai sebelum presensi dihitung terlambat
 };
 
 // Batas radius yang diizinkan. Harus sama dengan firestore.rules.
 export const RADIUS_MIN = 10;
 export const RADIUS_MAX = 500;
 export const RADIUS_DEFAULT = 50;
+
+// Batas toleransi keterlambatan (menit). Harus sama dengan firestore.rules.
+// Nilai ini dibaca Programmer 2 (attendanceService) untuk menghitung terlambat/denda.
+export const TOLERANSI_MIN = 0;
+export const TOLERANSI_MAX = 120;
+export const TOLERANSI_DEFAULT = 15;
 
 // Mengembalikan pesan kesalahan, atau null kalau semua input valid.
 export function validateLab(input: LabInput): string | null {
@@ -42,10 +54,18 @@ export function validateLab(input: LabInput): string | null {
   if (!Number.isFinite(input.radius) || input.radius < RADIUS_MIN || input.radius > RADIUS_MAX) {
     return `Radius harus antara ${RADIUS_MIN} dan ${RADIUS_MAX} meter.`;
   }
+  if (
+    !Number.isInteger(input.toleransiMenit) ||
+    input.toleransiMenit < TOLERANSI_MIN ||
+    input.toleransiMenit > TOLERANSI_MAX
+  ) {
+    return `Batas toleransi keterlambatan harus bilangan bulat ${TOLERANSI_MIN}-${TOLERANSI_MAX} menit.`;
+  }
   return null;
 }
 
-function clean(input: LabInput) {
+// Dipakai juga oleh bulkInsertService supaya data bulk dan manual dibersihkan sama persis.
+export function cleanLabInput(input: LabInput) {
   return {
     nama: input.nama.trim(),
     gedung: input.gedung.trim(),
@@ -53,6 +73,8 @@ function clean(input: LabInput) {
     latitude: input.latitude,
     longitude: input.longitude,
     radius: Math.round(input.radius),
+    mataKuliah: input.mataKuliah.trim(),
+    toleransiMenit: Math.round(input.toleransiMenit),
   };
 }
 
@@ -65,6 +87,9 @@ const asNumber = (value: unknown) =>
 
 function toLab(snapshot: { id: string; data: () => unknown }): Lab {
   const d = (snapshot.data() ?? {}) as Record<string, unknown>;
+  const tolerance = d.toleransiMenit == null || String(d.toleransiMenit).trim() === ''
+    ? NaN
+    : asNumber(d.toleransiMenit);
   return {
     id: snapshot.id,
     nama: asText(d.nama),
@@ -73,6 +98,9 @@ function toLab(snapshot: { id: string; data: () => unknown }): Lab {
     latitude: asNumber(d.latitude),
     longitude: asNumber(d.longitude),
     radius: asNumber(d.radius),
+    mataKuliah: asText(d.mataKuliah),
+    // Lab sprint 3 belum punya field ini -> pakai nilai bawaan, bukan NaN.
+    toleransiMenit: Number.isFinite(tolerance) ? tolerance : TOLERANSI_DEFAULT,
     diperbaruiOleh: asText(d.diperbaruiOleh),
     diperbaruiPada: asText(d.diperbaruiPada),
   };
@@ -132,7 +160,7 @@ export function findLabForSession(
 
 export async function createLab(input: LabInput, asistenUid: string): Promise<string> {
   const created = await addDoc(collection(db, COLLECTIONS.labs), {
-    ...clean(input),
+    ...cleanLabInput(input),
     diperbaruiOleh: asistenUid,
     diperbaruiPada: new Date().toISOString(),
   });
@@ -141,14 +169,114 @@ export async function createLab(input: LabInput, asistenUid: string): Promise<st
 
 export async function updateLab(labId: string, input: LabInput, asistenUid: string): Promise<void> {
   await updateDoc(doc(db, COLLECTIONS.labs, labId), {
-    ...clean(input),
+    ...cleanLabInput(input),
     diperbaruiOleh: asistenUid,
     diperbaruiPada: new Date().toISOString(),
   });
 }
 
+// Menghapus lab beserta keanggotaannya (labMembers) supaya tidak ada data yatim.
+// Sesi yang memakai lab ini tidak dihapus (lihat peringatan di layar Kelola Lab).
 export async function deleteLab(labId: string): Promise<void> {
-  await deleteDoc(doc(db, COLLECTIONS.labs, labId));
+  const members = await getDocs(query(collection(db, COLLECTIONS.labMembers), where('labId', '==', labId)));
+  const refs = [...members.docs.map((d) => d.ref), doc(db, COLLECTIONS.labs, labId)];
+  for (let i = 0; i < refs.length; i += 450) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + 450).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
+// ===== Keanggotaan lab (Sprint 4) =====
+
+const PERAN: LabMemberRole[] = ['PRAKTIKAN', 'ASPRAK'];
+
+export function memberDocId(labId: string, uid: string) {
+  return `${labId}_${uid}`;
+}
+
+function toMember(snapshot: { id: string; data: () => unknown }): LabMember {
+  const d = (snapshot.data() ?? {}) as Record<string, unknown>;
+  return {
+    id: snapshot.id,
+    labId: asText(d.labId),
+    uid: asText(d.uid),
+    peran: PERAN.includes(d.peran as LabMemberRole) ? (d.peran as LabMemberRole) : 'PRAKTIKAN',
+    nama: asText(d.nama),
+    nim: asText(d.nim),
+    mataKuliah: asText(d.mataKuliah),
+    ditambahkanOleh: asText(d.ditambahkanOleh),
+    ditambahkanPada: asText(d.ditambahkanPada),
+  };
+}
+
+// Semua anggota semua lab, realtime (dipakai Aslab untuk dashboard & kelola lab).
+export function listenLabMembers(
+  onData: (members: LabMember[]) => void,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, COLLECTIONS.labMembers),
+    (snapshot) => onData(
+      snapshot.docs.map(toMember).sort((a, b) => a.nama.localeCompare(b.nama)),
+    ),
+    (error) => onError?.(error),
+  );
+}
+
+// Lab-lab yang menjadi tanggung jawab seorang asprak (dipakai Programmer 2 untuk
+// membatasi kelas/sesi Asprak). Hanya membaca dokumen miliknya sendiri, jadi lolos rules.
+export function listenMemberships(
+  uid: string,
+  peran: LabMemberRole,
+  onData: (members: LabMember[]) => void,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db, COLLECTIONS.labMembers),
+      where('uid', '==', uid),
+      where('peran', '==', peran),
+    ),
+    (snapshot) => onData(snapshot.docs.map(toMember)),
+    (error) => onError?.(error),
+  );
+}
+
+// Memindah praktikan ke lab lain. Hanya keanggotaan yang berpindah;
+// sesi/jadwal tidak diubah sama sekali.
+export async function moveMember(
+  member: LabMember,
+  targetLab: Lab,
+  aslabUid: string,
+): Promise<void> {
+  if (member.peran !== 'PRAKTIKAN') throw new Error('Hanya praktikan yang dapat dipindahkan.');
+  if (member.labId === targetLab.id) throw new Error('Praktikan sudah berada di lab tersebut.');
+
+  const targetRef = doc(db, COLLECTIONS.labMembers, memberDocId(targetLab.id, member.uid));
+  const exists = await getDoc(targetRef);
+  if (exists.exists()) throw new Error(`${member.nama} sudah terdaftar di ${targetLab.nama}.`);
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, COLLECTIONS.labMembers, member.id));
+  batch.set(targetRef, {
+    labId: targetLab.id,
+    uid: member.uid,
+    peran: member.peran,
+    nama: member.nama,
+    nim: member.nim,
+    mataKuliah: targetLab.mataKuliah || member.mataKuliah,
+    ditambahkanOleh: aslabUid,
+    ditambahkanPada: new Date().toISOString(),
+  });
+  await batch.commit();
+}
+
+// Mengeluarkan satu anggota dari lab (mis. salah input saat bulk insert).
+export async function removeMember(memberId: string): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, COLLECTIONS.labMembers, memberId));
+  await batch.commit();
 }
 
 // Mengubah kode error Firestore menjadi pesan yang bisa dibaca pengguna.
@@ -156,7 +284,7 @@ export function labErrorMessage(error: unknown): string {
   const code = (error as { code?: string })?.code ?? '';
   switch (code) {
     case 'firestore/permission-denied':
-      return 'Akses ditolak. Hanya asisten yang dapat mengubah data laboratorium.';
+      return 'Akses ditolak. Hanya Aslab yang dapat mengubah data laboratorium.';
     case 'firestore/unavailable':
       return 'Server tidak dapat dihubungi. Periksa koneksi internet.';
     case 'firestore/not-found':

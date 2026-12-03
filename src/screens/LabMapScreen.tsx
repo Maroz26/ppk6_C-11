@@ -39,8 +39,8 @@ import {
 } from '../theme/mapTheme';
 import { color as c, font, radius, sessionStatusColor, shadow } from '../theme/tokens';
 import { Lab, LabScheduleEntry } from '../types';
-import { formatEntryTime, getLabActivity, LabActivity, STATUS_LABEL } from '../utils/labActivity';
 import { circlePolygon, distanceMeters, formatDistance } from '../utils/geo';
+import { formatEntryTime, getLabActivity, LabActivity, STATUS_LABEL } from '../utils/labActivity';
 
 const STATUS_STYLE = {
   BELUM_DIBUKA: { background: sessionStatusColor.BELUM_DIBUKA.bg, text: sessionStatusColor.BELUM_DIBUKA.text },
@@ -276,7 +276,7 @@ export default function LabMapScreen() {
             labs={usableLabs}
             activities={activities}
             loading={labsLoading || scheduleLoading || !mapLoaded}
-            isAsisten={role === 'ASISTEN'}
+            isAsisten={role === 'ASLAB'}
             onSelect={selectLab}
           />
         )}
@@ -324,12 +324,12 @@ function LabList({ labs, activities, loading, isAsisten, onSelect }: {
         <Text style={styles.muted}>
           {isAsisten
             ? 'Tambahkan lokasi laboratorium lewat menu Kelola Lab.'
-            : 'Lokasi laboratorium belum diatur oleh asisten.'}
+            : 'Lokasi laboratorium belum diatur oleh Aslab.'}
         </Text>
         {isAsisten && (
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push('/asisten/lab')}
+            onPress={() => router.push('/aslab/lab')}
             style={styles.primaryButton}
           >
             <Text style={styles.primaryText}>Kelola Lab</Text>
