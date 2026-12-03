@@ -11,7 +11,7 @@ import { StatusPill } from '../components/ui/StatusPill';
 import { useApp } from '../context/AppContext';
 import { useLabs } from '../hooks/useLabs';
 import { deleteLab, isLabUsable, labErrorMessage } from '../services/labService';
-import { color, font, radius, shadow } from '../theme/tokens';
+import { color, font, radius, shadow, labUi } from '../theme/tokens';
 import { Lab } from '../types';
 
 export default function LabListScreen() {
@@ -49,7 +49,7 @@ export default function LabListScreen() {
   return (
     <DecoratedScreen
       title="Kelola Lab"
-      tone="asisten"
+      tone="aslab"
       footer={
         isAsisten ? (
           <Pressable
@@ -67,14 +67,14 @@ export default function LabListScreen() {
           Titik dan radius di sini menjadi acuan validasi presensi dan ditampilkan di peta.
         </Text>
         <Pressable accessibilityRole="button" onPress={() => router.push('/peta')} style={({ pressed }) => [styles.mapLink, pressed && styles.pressed]}>
-          <Feather name="map" size={16} color={color.purpleInk} />
+          <Feather name="map" size={16} color={labUi.outline} />
           <Text style={styles.mapLinkText}>Lihat peta</Text>
         </Pressable>
       </View>
 
       {loading ? (
         <View style={styles.empty}>
-          <ActivityIndicator color={color.plum} />
+          <ActivityIndicator color={labUi.primary} />
           <Text style={styles.helper}>Memuat data laboratorium...</Text>
         </View>
       ) : error ? (
@@ -174,9 +174,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: radius.pill,
     borderWidth: 1.5,
-    borderColor: color.purpleInk,
+    borderColor: labUi.outline,
   },
-  mapLinkText: { fontFamily: font.semibold, fontSize: 13, color: color.purpleInk },
+  mapLinkText: { fontFamily: font.semibold, fontSize: 13, color: labUi.outline },
 
   empty: { backgroundColor: color.card, borderRadius: radius.card, padding: 22, gap: 6, alignItems: 'flex-start' },
   emptyTitle: { fontFamily: font.display, fontSize: 18, color: color.ink },
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: color.card,
     borderWidth: 3,
-    borderColor: color.lavender,
+    borderColor: labUi.cardBorder,
     borderRadius: radius.card,
     paddingHorizontal: 20,
     paddingVertical: 16,
@@ -201,6 +201,6 @@ const styles = StyleSheet.create({
   deleteLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', minHeight: 36, paddingHorizontal: 4 },
   deleteText: { fontFamily: font.semibold, fontSize: 13, color: color.danger },
 
-  addButton: { minHeight: 54, borderRadius: radius.pill, backgroundColor: color.plum, alignItems: 'center', justifyContent: 'center' },
+  addButton: { minHeight: 54, borderRadius: radius.pill, backgroundColor: labUi.primary, alignItems: 'center', justifyContent: 'center' },
   addText: { fontFamily: font.display, fontSize: 20, color: color.onDark },
 });

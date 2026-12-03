@@ -1,7 +1,8 @@
 // src/screens/AslabDashboardScreen.tsx
 // Beranda + dashboard keberlangsungan laboratorium (Sprint 4, khusus Aslab).
-// Kerangka sama seperti AsistenHomeScreen: latar oranye, kartu mint, maskot berkacamata,
-// menu 3 kolom, navigasi bawah. Data semuanya realtime (labs, labMembers, labSchedule, denda),
+// Tampilan mengikuti Figma "Home Screen Aslab": latar teal, kartu sorotan ungu dengan bunny Aslab,
+// menu lavender 3 kolom, kartu putih bertepi mint, navigasi bawah tone "aslab".
+// Data semuanya realtime (labs, labMembers, labSchedule, denda),
 // jadi hasil bulk insert langsung muncul tanpa restart.
 import { Redirect, router } from 'expo-router';
 import { ReactNode, useMemo, useState } from 'react';
@@ -10,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomNav } from '../components/ui/BottomNav';
 import { GreetingHeader } from '../components/ui/GreetingHeader';
 import { HeroCard } from '../components/ui/HeroCard';
+import { aslabImages } from '../components/ui/aslabImages';
 import { MenuGrid, MenuItem } from '../components/ui/MenuTile';
 import { PillTone, StatusPill } from '../components/ui/StatusPill';
 import { useApp } from '../context/AppContext';
@@ -32,7 +34,7 @@ import {
 import { namaHari, tanggalPendek } from '../utils/dateId';
 import { formatEntryTime, STATUS_LABEL } from '../utils/labActivity';
 
-const theme = roleTheme.asisten;
+const theme = roleTheme.aslab;
 const PREVIEW_LIMIT = 6;
 
 const SESSION_TONE: Record<'BELUM_DIBUKA' | 'DIBUKA' | 'DITUTUP', PillTone> = {
@@ -98,10 +100,11 @@ export default function AslabDashboardScreen() {
   const loadError = labsError || membersError;
 
   const menu: MenuItem[] = [
-    { key: 'kelola', label: 'Kelola Lab', icon: 'peta', onPress: () => router.push('/aslab/lab') },
+    // Kelola Lab = data ruang; Kelola Kelas = mata kuliah, kelas, asprak, praktikan.
+    { key: 'kelola', label: 'Kelola Lab', image: aslabImages.iconKelolaLab, onPress: () => router.push('/aslab/lab') },
+    { key: 'kelas', label: 'Kelola Kelas', feather: 'users', onPress: () => router.push('/aslab/kelas') },
     { key: 'lab', label: 'Insert Lab', feather: 'map-pin', onPress: () => router.push('/aslab/bulk?mode=lab') },
-    { key: 'praktikan', label: 'Praktikan', feather: 'users', onPress: () => router.push('/aslab/bulk?mode=praktikan') },
-    { key: 'asprak', label: 'Asprak', feather: 'user-check', onPress: () => router.push('/aslab/bulk?mode=asprak') },
+    { key: 'anggota', label: 'Insert Anggota', feather: 'user-plus', onPress: () => router.push('/aslab/bulk?mode=praktikan') },
     { key: 'jadwal', label: 'Jadwal', icon: 'jadwal', onPress: () => router.push('/asisten/jadwal') },
     { key: 'peta', label: 'Peta Lab', feather: 'map', onPress: () => router.push('/peta') },
   ];
@@ -126,14 +129,14 @@ export default function AslabDashboardScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <GreetingHeader
-          tone="asisten"
+          tone="aslab"
           name={currentUser?.nama ?? ''}
           subtitle={`Aslab · NIM.${currentUser?.nim ?? '-'}`}
           onBellPress={() => router.push('/notifikasi')}
           badge={unreadCount}
         />
         <HeroCard
-          variant="asisten"
+          variant="aslab"
           dayLabel={namaHari(now)}
           dateLabel={tanggalPendek(now)}
           summary={`${data.labCount} lab, ${data.praktikanCount} praktikan, ${data.asprakCount} asprak. Sekarang terpakai: `}
@@ -142,7 +145,7 @@ export default function AslabDashboardScreen() {
           onAction={() => router.push('/aslab/lab')}
         />
         <View style={styles.menu}>
-          <MenuGrid tone="asisten" items={menu} />
+          <MenuGrid tone="aslab" items={menu} />
         </View>
         <View style={styles.divider} />
 
@@ -248,7 +251,7 @@ export default function AslabDashboardScreen() {
       </ScrollView>
 
       <BottomNav
-        tone="asisten"
+        tone="aslab"
         active="home"
         mascotPlus
         mascotLabel="Tambah lab"
@@ -298,8 +301,8 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: theme.cardBorder,
   },
-  periodActive: { backgroundColor: color.plum, borderColor: color.plum },
-  periodText: { fontFamily: font.semibold, fontSize: 13, color: color.purpleInk },
+  periodActive: { backgroundColor: color.mintDeep, borderColor: color.mintDeep },
+  periodText: { fontFamily: font.semibold, fontSize: 13, color: color.mintDeep },
   periodTextActive: { color: color.onDark },
   loader: { marginVertical: 8 },
   errorText: { fontFamily: font.medium, fontSize: 12, lineHeight: 18, color: color.danger, backgroundColor: color.dangerSoft, borderRadius: radius.sm, padding: 10, marginBottom: 10 },
@@ -310,7 +313,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderRadius: radius.input,
-    backgroundColor: theme.heroBg,
+    backgroundColor: color.mint,
   },
   statValue: { fontFamily: font.display, fontSize: 26, lineHeight: 30, color: color.ink },
   statLabel: { fontFamily: font.medium, fontSize: 11, color: color.ink },
@@ -340,5 +343,5 @@ const styles = StyleSheet.create({
   rowMeta: { fontFamily: font.regular, fontSize: 12, lineHeight: 17, color: color.muted },
   emptyText: { fontFamily: font.regular, fontSize: 13, lineHeight: 19, color: color.muted },
   more: { alignSelf: 'center', paddingVertical: 8 },
-  moreText: { fontFamily: font.semibold, fontSize: 13, color: color.purpleInk, textDecorationLine: 'underline' },
+  moreText: { fontFamily: font.semibold, fontSize: 13, color: color.mintDeep, textDecorationLine: 'underline' },
 });

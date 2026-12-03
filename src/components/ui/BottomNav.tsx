@@ -3,11 +3,26 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { images } from '../../theme/assets';
 import { color, roleTheme, RoleTone, shadow } from '../../theme/tokens';
+import { aslabImages } from './aslabImages';
 
 type Tab = 'home' | 'profile';
 
+// Ukuran gambar kepala maskot di navigasi (kedua gambar berkanvas 384 x 405).
+const MASCOT_W = 118;
+const MASCOT_H = 124;
+const PLUS_SIZE = 34;
+const BADGE_SIZE = 30;
+
+// Posisi tanda "+" diukur dari gambar, dalam persen lebar/tinggi kanvas.
+// - Maskot biasa: "+" putih tepat di tengah wajah (45,6% dari kiri, 58% dari atas).
+// - Maskot Aslab: wajahnya penuh (mata, kacamata), jadi "+" berupa lencana bulat di kanan bawah.
+// Kalau posisinya kurang pas, ubah angka di sini.
+const FACE_CENTER = { x: 0.456, y: 0.58 };
+const ASLAB_BADGE_CENTER = { x: 0.682, y: 0.721 };
+
 // Navigasi bawah: pil berwarna tema dengan ikon beranda & profil, maskot di tengah.
 // Asisten: maskot diberi tanda "+" untuk menambah sesi (Figma: Home Screen Asprak).
+// tone="aslab": warna navigasi Aslab dan maskot bunny Aslab otomatis dipakai (Figma: Home Screen Aslab).
 export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktikan', mascotPlus = false, mascotLabel }: {
   active: Tab;
   onHome: () => void;
@@ -19,6 +34,7 @@ export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktik
 }) {
   const insets = useSafeAreaInsets();
   const theme = roleTheme[tone];
+  const isAslab = tone === 'aslab';
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom: Math.max(insets.bottom, 12) + 8 }]}>
       <View style={[styles.bar, { backgroundColor: theme.navBg }, shadow.float]}>
@@ -51,25 +67,21 @@ export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktik
         disabled={!onMascot}
         style={({ pressed }) => [styles.mascotWrap, pressed && styles.pressed]}
       >
-        <Image source={images.mascotHead} style={styles.mascot} resizeMode="contain" />
-        {mascotPlus && (
+        <Image source={isAslab ? aslabImages.mascotHead : images.mascotHead} style={styles.mascot} resizeMode="contain" />
+        {mascotPlus && !isAslab && (
           <View style={styles.plus} pointerEvents="none">
             <Feather name="plus" size={PLUS_SIZE} color={color.onDark} />
+          </View>
+        )}
+        {mascotPlus && isAslab && (
+          <View style={styles.badge} pointerEvents="none">
+            <Feather name="plus" size={20} color={color.onDark} />
           </View>
         )}
       </Pressable>
     </View>
   );
 }
-
-// Ukuran gambar kepala maskot di navigasi.
-const MASCOT_W = 118;
-const MASCOT_H = 124;
-// Wajah maskot tidak di tengah gambar (telinga condong ke kanan).
-// Titik tengah wajah diukur dari gambar dan Figma: 45,6% dari kiri, 58% dari atas.
-// Kalau tanda + masih kurang pas, ubah dua angka ini.
-const FACE_CENTER = { x: 0.456, y: 0.58 };
-const PLUS_SIZE = 34;
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
@@ -94,5 +106,19 @@ const styles = StyleSheet.create({
     top: Math.round(MASCOT_H * FACE_CENTER.y - PLUS_SIZE / 2),
     width: PLUS_SIZE,
     height: PLUS_SIZE,
+  },
+  // Lencana "+" Aslab: lingkaran ungu bergaris putih di kanan bawah kepala.
+  badge: {
+    position: 'absolute',
+    left: Math.round(MASCOT_W * ASLAB_BADGE_CENTER.x - BADGE_SIZE / 2),
+    top: Math.round(MASCOT_H * ASLAB_BADGE_CENTER.y - BADGE_SIZE / 2),
+    width: BADGE_SIZE,
+    height: BADGE_SIZE,
+    borderRadius: BADGE_SIZE / 2,
+    backgroundColor: color.purple,
+    borderWidth: 2,
+    borderColor: color.onDark,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

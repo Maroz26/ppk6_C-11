@@ -56,12 +56,27 @@ export const color = {
   limeDark: '#B5CB73',      // garis tepi bukit
   grass: 'rgba(96,112,52,0.35)', // rumput di bukit
   mint: '#CDF2E8',          // Figma #CAFFF2, saturasi diturunkan agar di layar HP tidak terlalu menyala. Tema asisten: kartu sorotan, kotak menu, tombol kartu
+  teal: '#7AC8C3',          // Figma Home Screen Aslab: latar halaman Aslab
+  tealDeep: '#4E9E98',      // bukit di halaman Aslab (DecoratedScreen tone "aslab")
+
+  // Aksen tambahan (supaya halaman tidak serba ungu). Pasangan *Soft = latar, *Deep/*Ink = teks/ikon.
+  // Kontras teks *Deep di atas putih >= 4.5:1, *Ink di atas warna dasarnya >= 4.5:1.
+  mintSoft: '#E8F8F3',      // latar kartu/chip mint yang lebih tipis
+  mintDeep: '#2A7262',      // teks/ikon hijau-mint di atas putih atau mintSoft
+  peach: '#F6C9AE',         // sorotan hangat (kartu ringkasan, chip)
+  peachSoft: '#FDEDE3',     // latar lembut peach
+  peachDeep: '#96502C',     // teks/ikon peach di atas putih atau peachSoft
+  sky: '#BFDDF2',           // biru muda: kartu/blok sekunder
+  skySoft: '#E6F2FB',       // latar lembut biru
+  skyDeep: '#3F6E91',       // tombol/teks biru (kontras putih 5.4:1)
+  skyInk: '#2B4F6B',        // teks/ikon di atas sky
 } as const;
 
 // ===== Tema per peran =====
 // Praktikan: latar putih, kartu sorotan oranye, aksen lavender (Figma: Home Screen Praktikan).
 // Asisten: latar oranye, kartu sorotan mint, navigasi lavender (Figma: Home Screen Asprak).
-export type RoleTone = 'praktikan' | 'asisten';
+// Aslab: latar teal, kartu sorotan ungu, kotak menu lavender, kartu mint, maskot bunny Aslab berkacamata satu (Figma: Home Screen Aslab).
+export type RoleTone = 'praktikan' | 'asisten' | 'aslab';
 
 export const roleTheme = {
   praktikan: {
@@ -100,6 +115,40 @@ export const roleTheme = {
     navIcon: color.purpleInk,
     navIconActive: color.ink,
   },
+  aslab: {
+    page: color.teal,
+    greeting: color.mint,
+    bell: color.mint,
+    heroBg: color.purple,
+    heroText: color.onDark,
+    tileBg: color.lavender,
+    tileLabel: color.ink,
+    iconTint: color.ink as string | undefined, // ikon PNG diwarnai gelap seperti di Figma
+    divider: color.mint,
+    sectionTitle: color.ink,
+    cardBorder: color.mint,
+    buttonBg: color.mint,
+    buttonText: color.ink,
+    navBg: color.lavender,
+    navIcon: color.onDark,
+    navIconActive: color.purpleInk,
+  },
+} as const;
+
+// Palet halaman lab milik Aslab (Kelola Lab, Form Lab, Insert Data, Daftar Lab, Peta).
+// Pengganti ungu/plum: mint tua untuk aksi utama, biru untuk aksi sekunder, peach untuk penanda.
+export const labUi = {
+  primary: color.mintDeep,        // tombol utama, chip/tab aktif, indikator muat
+  onPrimary: color.onDark,
+  outline: color.mintDeep,        // tombol bergaris tepi, ikon & teks tautan
+  soft: color.mintSoft,           // latar tab/chip tidak aktif
+  cardBorder: color.teal,         // garis tepi kartu dan chip
+  inputBorder: color.skyInk,      // garis kolom isian
+  secondary: color.skyDeep,       // tombol kecil sekunder (mis. Pindah kelas)
+  secondarySoft: color.skySoft,
+  secondaryInk: color.skyInk,
+  warm: color.peachDeep,          // teks penanda (mata kuliah, saran)
+  warmSoft: color.peachSoft,
 } as const;
 
 // Warna status sesi, dipakai badge di seluruh aplikasi.

@@ -37,7 +37,7 @@ import {
   MAP_STYLE_URL,
   mapColors,
 } from '../theme/mapTheme';
-import { color as c, font, radius, sessionStatusColor, shadow } from '../theme/tokens';
+import { color as c, font, radius, sessionStatusColor, shadow, labUi } from '../theme/tokens';
 import { Lab, LabScheduleEntry } from '../types';
 import { circlePolygon, distanceMeters, formatDistance } from '../utils/geo';
 import { formatEntryTime, getLabActivity, LabActivity, STATUS_LABEL } from '../utils/labActivity';
@@ -221,7 +221,7 @@ export default function LabMapScreen() {
             onPress={() => router.back()}
             style={({ pressed }) => [styles.headerPill, shadow.float, pressed && { opacity: 0.8 }]}
           >
-            <Ionicons name="chevron-back" size={22} color={c.purpleDeep} />
+            <Ionicons name="chevron-back" size={22} color={labUi.primary} />
             <Text style={styles.titleText}>Peta Lab</Text>
           </Pressable>
         </View>
@@ -254,10 +254,10 @@ export default function LabMapScreen() {
       {/* Tombol kamera. */}
       <View style={styles.fabColumn} pointerEvents="box-none">
         <Pressable accessibilityRole="button" accessibilityLabel="Tampilkan semua lab" onPress={showAllLabs} style={styles.fab}>
-          <Ionicons name="business-outline" size={20} color={c.purpleInk} />
+          <Ionicons name="business-outline" size={20} color={labUi.outline} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Ke posisiku" onPress={goToMe} style={styles.fab}>
-          <Ionicons name={location ? 'navigate' : 'navigate-outline'} size={20} color={c.purpleInk} />
+          <Ionicons name={location ? 'navigate' : 'navigate-outline'} size={20} color={labUi.outline} />
         </Pressable>
       </View>
 
@@ -296,9 +296,9 @@ function Banner({ icon, text, action, onAction, loading }: {
   return (
     <View style={styles.banner} accessibilityRole="alert">
       {loading ? (
-        <ActivityIndicator size="small" color={c.purpleInk} />
+        <ActivityIndicator size="small" color={labUi.outline} />
       ) : (
-        <Ionicons name={icon} size={18} color={c.purpleInk} />
+        <Ionicons name={icon} size={18} color={labUi.outline} />
       )}
       <Text style={styles.bannerText}>{text}</Text>
       {!!action && onAction && (
@@ -344,7 +344,7 @@ function LabList({ labs, activities, loading, isAsisten, onSelect }: {
       <Text style={styles.sheetTitle}>Laboratorium Informatika</Text>
       <Text style={styles.muted}>Ketuk penanda atau nama lab untuk melihat praktikumnya.</Text>
       {loading && labs.length === 0 ? (
-        <ActivityIndicator color={c.purpleInk} style={{ marginTop: 12 }} />
+        <ActivityIndicator color={labUi.outline} style={{ marginTop: 12 }} />
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {labs.map((lab) => {
@@ -384,7 +384,7 @@ function LabDetail({ lab, activity, distance, now, onClose }: {
           <Text style={styles.sheetTitle}>{lab.nama}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Tutup detail" onPress={onClose} style={styles.closeButton}>
-          <Ionicons name="close" size={18} color={c.purpleInk} />
+          <Ionicons name="close" size={18} color={labUi.outline} />
         </Pressable>
       </View>
 
@@ -453,22 +453,22 @@ const styles = StyleSheet.create({
     borderRadius: 35,
     backgroundColor: c.card,
   },
-  titleText: { fontFamily: font.display, fontSize: 20, color: c.purpleDeep },
+  titleText: { fontFamily: font.display, fontSize: 20, color: labUi.primary },
   banner: {
     flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radius.input,
-    backgroundColor: c.card, borderWidth: 2, borderColor: c.lavender,
+    backgroundColor: c.card, borderWidth: 2, borderColor: labUi.cardBorder,
   },
   bannerText: { flex: 1, fontFamily: font.regular, color: c.ink, fontSize: 12, lineHeight: 17 },
-  bannerAction: { fontFamily: font.semibold, color: c.purpleDeep, fontSize: 12, textDecorationLine: 'underline' },
+  bannerAction: { fontFamily: font.semibold, color: labUi.primary, fontSize: 12, textDecorationLine: 'underline' },
   fabColumn: { position: 'absolute', right: 16, bottom: 260, gap: 10 },
   fab: {
     width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.card, borderWidth: 2, borderColor: c.lavender,
+    backgroundColor: c.card, borderWidth: 2, borderColor: labUi.cardBorder,
   },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     backgroundColor: c.card, borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    borderTopWidth: 3, borderLeftWidth: 3, borderRightWidth: 3, borderColor: c.lavender,
+    borderTopWidth: 3, borderLeftWidth: 3, borderRightWidth: 3, borderColor: labUi.cardBorder,
   },
   sheetBody: { padding: 20, gap: 8 },
   sheetTitle: { fontFamily: font.display, color: c.ink, fontSize: 24, lineHeight: 30 },
@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   chipRow: { gap: 8, paddingTop: 6 },
   labChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 42,
-    borderRadius: radius.pill, borderWidth: 1.5, borderColor: c.lavender, backgroundColor: c.surface,
+    borderRadius: radius.pill, borderWidth: 1.5, borderColor: labUi.cardBorder, backgroundColor: c.surface,
   },
   labChipText: { fontFamily: font.semibold, color: c.ink, fontSize: 13 },
   labChipMeta: { fontFamily: font.regular, color: c.muted, fontSize: 12 },
@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
   detailHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   closeButton: {
     width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.lavenderSoft,
+    backgroundColor: labUi.soft,
   },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   entryName: { flex: 1, fontFamily: font.display, color: c.ink, fontSize: 18 },
   primaryButton: {
     minHeight: 50, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.plum, marginTop: 6,
+    backgroundColor: labUi.primary, marginTop: 6,
   },
   primaryText: { fontFamily: font.display, color: c.onDark, fontSize: 18 },
   credit: { fontFamily: font.regular, color: c.muted, fontSize: 10, textAlign: 'center', paddingBottom: 6 },
