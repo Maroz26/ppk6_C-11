@@ -40,7 +40,7 @@ export default function NotificationScreen() {
   }, [uid]);
 
   return (
-    <DecoratedScreen title="Pemberitahuan" tone={role === 'ASISTEN' ? 'asisten' : 'praktikan'}>
+    <DecoratedScreen title="Pemberitahuan" tone={role === 'ASISTEN' || role === 'ASLAB' ? 'asisten' : 'praktikan'}>
       {unreadCount > 0 && (
         <Text style={styles.count}>{unreadCount} pemberitahuan baru</Text>
       )}
@@ -49,7 +49,9 @@ export default function NotificationScreen() {
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>Belum ada pemberitahuan</Text>
           <Text style={styles.helper}>
-            {role === 'ASISTEN'
+            {role === 'ASLAB'
+              ? 'Pemberitahuan sistem akan muncul di sini.'
+              : role === 'ASISTEN'
               ? 'Izin baru, pengingat mengajar, dan ulasan baru akan muncul di sini.'
               : 'Presensi yang dibuka, pengingat praktikum, keputusan izin, tagihan denda, dan status pembayaran akan muncul di sini.'}
           </Text>

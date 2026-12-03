@@ -19,6 +19,7 @@ export default function IndexScreen() {
     );
   }
 
+  if (role === 'ASLAB') return <Redirect href="/aslab" />;
   if (role === 'ASISTEN') return <Redirect href="/asisten" />;
   if (role === 'PRAKTIKAN') return <Redirect href="/praktikan" />;
 

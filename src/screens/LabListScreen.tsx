@@ -16,7 +16,8 @@ import { Lab } from '../types';
 
 export default function LabListScreen() {
   const { role, sessions } = useApp();
-  const isAsisten = role === 'ASISTEN';
+  // Sprint 4: hanya Aslab yang mengubah lab. Peran lain melihat daftar saja.
+  const isAsisten = role === 'ASLAB';
   const { labs, loading, error } = useLabs();
 
   const [target, setTarget] = useState<Lab | null>(null);

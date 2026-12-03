@@ -46,6 +46,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="index" />
         <Stack.Screen name="token-storage" options={{ headerShown: true, title: 'Uji Access Token' }} />
         <Stack.Screen name="asisten" />
+        <Stack.Screen name="aslab" />
         <Stack.Screen name="praktikan" />
         <Stack.Screen name="sesi/form" />
         <Stack.Screen name="lab/form" />

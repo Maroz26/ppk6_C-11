@@ -21,7 +21,9 @@ export type Session = {
   labId?: string | null;
 };
 
-export type Role = 'PRAKTIKAN' | 'ASISTEN';
+// Sprint 4: ASLAB = asisten laboratorium (kelola lab, bulk insert, dashboard).
+// ASISTEN tetap dipakai sebagai asprak (asisten praktikum) yang mengajar sesi.
+export type Role = 'PRAKTIKAN' | 'ASISTEN' | 'ASLAB';
 
 export type User = {
   id: string;
@@ -40,19 +42,22 @@ export type Attendance = {
   waktu: string;
   catatan: string;
   jarakMeter: number | null; // jarak user ke lab saat presensi; null jika lab/koordinat tidak tersedia
+  terlambat?: boolean;
+  menitTerlambat?: number;
 };
 
-export type AttendanceResult = 
-  | { ok: true; record: Attendance }
+export type AttendanceResult =
+  | { ok: true; record: Attendance; fine?: Fine | null }
   | {
       ok: false;
       reason:
         | 'SESI_BELUM_DIBUKA'
         | 'SESI_DITUTUP'
         | 'SUDAH_PRESENSI'
+        | 'SUDAH_IZIN'
         | 'LUAR_RADIUS'
         | 'LOKASI_TIDAK_VALID';
-    };  
+    };
 // ===== Skema Firestore (Sprint 2) =====
 // Semua id pengguna memakai uid dari Firebase Authentication.
 // users/{uid}                       -> User (tanpa field id)
@@ -64,6 +69,7 @@ export type AttendanceResult =
 // labs/{labId}                      -> Lab (lokasi & radius acuan presensi)
 // labSchedule/{sessionId}           -> LabScheduleEntry (salinan jadwal tanpa data peserta)
 // ===== Tambahan Sprint 4 =====
+// labMembers/{labId}_{uid}          -> LabMember (praktikan & asprak yang terdaftar di sebuah lab)
 // fines/{sessionId}_{uid}           -> Fine (tagihan denda; ditulis billingService P2)
 // payments/{orderId}                -> Payment (transaksi Midtrans; HANYA ditulis server P3)
 // config/payment                    -> PaymentConfig (URL backend; HANYA ditulis server P3)
@@ -76,6 +82,7 @@ export const COLLECTIONS = {
   reviews: 'reviews',
   labs: 'labs',
   labSchedule: 'labSchedule',
+  labMembers: 'labMembers',
   fines: 'fines',
   payments: 'payments',
   config: 'config',
@@ -119,6 +126,26 @@ export type Lab = {
   radius: number;
   diperbaruiOleh: string;
   diperbaruiPada: string;
+  // Sprint 4 (Aslab). Lab lama belum punya dua field ini; labService mengisi nilai bawaan.
+  mataKuliah: string;      // mata kuliah yang memakai lab ini (boleh kosong)
+  toleransiMenit: number;  // batas toleransi keterlambatan presensi, menit setelah jamMulai
+};
+
+// Keanggotaan sebuah lab (Sprint 4). Satu dokumen = satu orang di satu lab.
+// Dokumen berid {labId}_{uid}. Memindah praktikan = hapus dokumen lab asal, buat dokumen lab tujuan.
+// Jadwal/sesi TIDAK ikut berpindah.
+export type LabMemberRole = 'PRAKTIKAN' | 'ASPRAK';
+
+export type LabMember = {
+  id: string;
+  labId: string;
+  uid: string;
+  peran: LabMemberRole;
+  nama: string;
+  nim: string;
+  mataKuliah: string;
+  ditambahkanOleh: string;
+  ditambahkanPada: string;
 };
 
 // Salinan publik jadwal sesi untuk peta laboratorium. Bisa dibaca semua pengguna,
