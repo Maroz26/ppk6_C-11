@@ -3,7 +3,7 @@
 // ambil lokasi perangkat -> hitung jarak ke lab -> tombol presensi aktif hanya di dalam radius
 // saat sesi berstatus Dibuka. Yang berubah tampilannya.
 import { Feather } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Href, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DecoratedScreen } from '../components/ui/DecoratedScreen';
@@ -44,7 +44,9 @@ type CheckState =
   | { phase: 'error'; reason: LocationFailReason };
 
 export default function PresensiScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // k = kode dari qr asprak (assist://presensi/{id}?k=...). tanpa k, praktikan diminta scan qr dulu.
+  const { id, k } = useLocalSearchParams<{ id: string; k?: string }>();
+  const kode = typeof k === 'string' ? k : '';
   const { sessions, currentUser } = useApp();
   const { labs } = useLabs();
   const { data: mine, loading: loadingMine } = useMyAttendances(currentUser?.id);
@@ -109,14 +111,14 @@ export default function PresensiScreen() {
     );
   }
 
-  const canSubmit = !myRecord && !approvedPermission && session.status === 'DIBUKA' && !!lab && check.phase === 'ok' && check.inRadius;
+  const canSubmit = !myRecord && !approvedPermission && !!kode && session.status === 'DIBUKA' && !!lab && check.phase === 'ok' && check.inRadius;
 
   async function handleSubmit() {
     if (!session || !currentUser || submitting || check.phase !== 'ok') return;
     setSubmitting(true);
     setSubmitError('');
     try {
-      const result = await submitAttendance(session, currentUser, catatan.trim(), lab ?? null, check.coords);
+      const result = await submitAttendance(session, currentUser, catatan.trim(), lab ?? null, check.coords, kode);
       if (result.ok) {
         setRecord(result.record);
         setFineCreated(result.fine ?? null);
@@ -126,7 +128,13 @@ export default function PresensiScreen() {
       }
     } catch (err: unknown) {
       console.error('Submit attendance error:', err);
-      setSubmitError('Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.');
+      const code = (err as { code?: string })?.code ?? '';
+      // rules menolak kalau kode qr tidak cocok (mis. qr sesi lain) atau praktikan tidak terdaftar
+      setSubmitError(
+        code === 'firestore/permission-denied'
+          ? 'Presensi ditolak. Pastikan kamu memindai QR sesi ini dari Asprak dan terdaftar di kelasnya.'
+          : 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -221,6 +229,25 @@ export default function PresensiScreen() {
               {myRecord.terlambat ? ` (terlambat ${myRecord.menitTerlambat ?? 1} menit)` : ''}.
             </Text>
           </View>
+        ) : !kode ? (
+          // presensi wajib lewat qr dari asprak
+          <>
+            <View style={styles.row}>
+              <View style={[styles.circleSmall, { backgroundColor: color.lavenderSoft }]}>
+                <Feather name="maximize" size={20} color={color.purpleInk} />
+              </View>
+              <Text style={[styles.body, styles.flex]}>
+                Presensi dilakukan dengan memindai QR yang ditunjukkan Asprak di ruang praktikum.
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.replace('/qr/scan' as Href)}
+              style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+            >
+              <Text style={styles.primaryText}>Scan QR</Text>
+            </Pressable>
+          </>
         ) : (
           <>
             <Text style={styles.label}>Catatan (opsional)</Text>

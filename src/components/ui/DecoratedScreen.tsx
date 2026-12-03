@@ -9,20 +9,26 @@ import { Hills } from './Hills';
 // bukit dan awan putih yang ikut bergulir, lalu putih di bawahnya.
 // - tone "praktikan": latar oranye, bukit cokelat (senada dengan halaman Jadwal).
 // - tone "asisten": latar lavender, bukit ungu (senada dengan Kelola Sesi dan form sesi).
+// - tone "aslab": latar teal, bukit teal tua (senada dengan beranda Aslab).
 const FIGMA_WIDTH = 402;
+
+const TOP: Record<RoleTone, string> = { praktikan: color.orange, asisten: color.lavender, aslab: color.teal };
+const HILL: Record<RoleTone, string> = { praktikan: color.brown, asisten: color.purple, aslab: color.tealDeep };
+const BACK_VARIANT = { praktikan: 'onOrange', asisten: 'onLavender', aslab: 'onTeal' } as const;
 const DECOR_TOP = 75;
 
-export function DecoratedScreen({ title, tone, children, footer }: {
+export function DecoratedScreen({ title, tone, children, footer, onBack }: {
   title: string;
   tone: RoleTone;
+  onBack?: () => void; // default: router.back(); dipakai halaman yang punya tampilan detail sendiri
   children: ReactNode;
   footer?: ReactNode; // tombol yang menempel di bawah layar (opsional)
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const k = width / FIGMA_WIDTH;
-  const top = tone === 'praktikan' ? color.orange : color.lavender;
-  const hill = tone === 'praktikan' ? color.brown : color.purple;
+  const top = TOP[tone];
+  const hill = HILL[tone];
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: top }]} edges={['top']}>
@@ -37,7 +43,7 @@ export function DecoratedScreen({ title, tone, children, footer }: {
         </View>
 
         <View style={styles.header}>
-          <BackHeader title={title} variant={tone === 'praktikan' ? 'onOrange' : 'onLavender'} />
+          <BackHeader title={title} variant={BACK_VARIANT[tone]} onBack={onBack} />
         </View>
         <View style={styles.body}>{children}</View>
       </ScrollView>

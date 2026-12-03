@@ -423,6 +423,11 @@ export default function SessionFormScreen() {
   }
 
   async function submit() {
+    // sesi bisa saja ditutup saat form masih terbuka; jangan kirim perubahan
+    if (isEdit && editing?.status === 'DITUTUP') {
+      setMessage('Sesi sudah ditutup dan tidak bisa diubah lagi.');
+      return;
+    }
     // Sesi harus berada di kelas yang diampu: lab + mata kuliah + kelas.
     if (!currentTugas) {
       setMessage('Pilih kelas yang kamu ampu terlebih dahulu (lab, mata kuliah, dan kelas sesuai penugasan Aslab).');
@@ -491,6 +496,8 @@ export default function SessionFormScreen() {
   const notAllowed = role !== 'ASISTEN';
   const outOfScope = isEdit && !!editing && !labsLoading && !isSessionInAsprakScope(editing, labs, scopeKeys);
   const notFound = isEdit && !editing && !deleted.current;
+  // penjagaan: sesi yang sudah ditutup tidak bisa diubah (rules juga menolak)
+  const closed = isEdit && editing?.status === 'DITUTUP';
   const title = isEdit ? 'Ubah Sesi' : 'Tambah Sesi';
 
   return (
@@ -511,21 +518,25 @@ export default function SessionFormScreen() {
             <BackHeader title={title} variant="onLavender" />
           </View>
 
-          {notAllowed || notFound || outOfScope ? (
+          {notAllowed || notFound || outOfScope || closed ? (
             <View style={styles.noticeCard}>
               <Text style={styles.noticeTitle}>
                 {notAllowed
                   ? 'Hanya asisten yang dapat mengelola sesi'
                   : outOfScope
                     ? 'Sesi di luar lab tanggung jawabmu'
-                    : 'Sesi tidak ditemukan'}
+                    : closed
+                      ? 'Sesi sudah ditutup'
+                      : 'Sesi tidak ditemukan'}
               </Text>
               <Text style={styles.noticeText}>
                 {notAllowed
                   ? 'Masuk dengan akun asisten untuk menambah atau mengubah sesi.'
                   : outOfScope
                     ? 'Asprak hanya dapat mengelola sesi pada kelas yang ditugaskan oleh Aslab.'
-                    : 'Sesi ini mungkin sudah dihapus.'}
+                    : closed
+                      ? 'Sesi yang sudah ditutup tidak bisa diubah lagi supaya data presensi dan denda tetap utuh.'
+                      : 'Sesi ini mungkin sudah dihapus.'}
               </Text>
             </View>
           ) : (

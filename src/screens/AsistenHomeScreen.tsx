@@ -156,10 +156,11 @@ export default function AsistenHomeScreen() {
       <BottomNav
         tone="asisten"
         active="home"
-        mascotPlus
+        // maskot menampilkan qr sesi yang sedang dibuka (tambah sesi lewat menu kelola sesi)
+        mascotLabel="Tampilkan QR presensi"
         onHome={() => {}}
         onProfile={() => router.push('/profil')}
-        onMascot={() => router.push('/sesi/form')}
+        onMascot={() => router.push('/qr/tampil' as Href)}
       />
 
       <ConfirmDialog

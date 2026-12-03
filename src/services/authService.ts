@@ -23,6 +23,8 @@ export function validateRegister(input: RegisterInput): string | null {
   if (!/^\S+@\S+\.\S+$/.test(input.email.trim())) return 'Format email tidak valid.';
   if (input.password.length < 6) return 'Password minimal 6 karakter.';
   if (!input.role) return 'Pilih peran terlebih dahulu.';
+  // Aslab tidak bisa daftar sendiri (rules juga menolak).
+  if (input.role !== 'PRAKTIKAN' && input.role !== 'ASISTEN') return 'Peran ini tidak bisa didaftarkan dari aplikasi.';
   return null;
 }
 

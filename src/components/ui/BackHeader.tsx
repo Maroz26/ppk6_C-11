@@ -3,19 +3,20 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { color, font, radius } from '../../theme/tokens';
 
-type Variant = 'default' | 'onOrange' | 'onLavender';
+type Variant = 'default' | 'onOrange' | 'onLavender' | 'onTeal';
 
 // Tombol kembali berbentuk pil putih.
 // - default: garis lavender, teks ungu (halaman berlatar putih).
 // - onOrange: pil besar tanpa garis, teks oranye tua (Figma jadwal-prak).
 // - onLavender: pil besar tanpa garis, teks ungu (Figma Kelola Sesi, form sesi).
+// - onTeal: pil besar tanpa garis, teks hijau-mint tua (halaman Aslab).
 export function BackHeader({ title, onBack, variant = 'default' }: {
   title: string;
   onBack?: () => void;
   variant?: Variant;
 }) {
   const large = variant !== 'default';
-  const tint = variant === 'onOrange' ? color.orangeDark : color.purpleDeep;
+  const tint = variant === 'onOrange' ? color.orangeDark : variant === 'onTeal' ? color.mintDeep : color.purpleDeep;
   return (
     <Pressable
       accessibilityRole="button"

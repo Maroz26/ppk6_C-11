@@ -59,7 +59,9 @@ export async function submitAttendance(
   catatan: string,
   lab: Lab | null,
   coords: Coordinate,
+  kode: string, // kode dari qr asprak, dicocokkan rules dengan sessionSecrets/{sessionId}
 ): Promise<AttendanceResult> {
+  if (!kode) throw new Error('Kode QR kosong. Pindai QR presensi dari Asprak.');
   // Lokasi divalidasi SEBELUM menulis ke Firestore, jadi presensi di luar
   // radius atau tanpa lab acuan tidak pernah tercatat sebagai kehadiran berhasil.
   if (!lab || !isLabUsable(lab)) {
@@ -132,7 +134,8 @@ export async function submitAttendance(
         terlambat: lateness.isLate,
         menitTerlambat: lateness.menitTerlambat,
       };
-      transaction.set(attendanceRef, recordData);
+      // kode disimpan di dokumen presensi supaya rules bisa mencocokkannya dengan sessionSecrets
+      transaction.set(attendanceRef, { ...recordData, kode });
       savedRecord = { id, ...recordData };
 
       if (lateness.isLate && !existingFine.exists()) {

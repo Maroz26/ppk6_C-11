@@ -1,8 +1,9 @@
 // src/services/sessionControlService.ts
 // Buka/tutup sesi langsung ke Firestore (koleksi sessions).
 // Mendukung validasi cakupan lab Asprak agar hanya bisa mengontrol sesi pada lab miliknya.
-import { doc, getDoc, updateDoc } from '@react-native-firebase/firestore';
+import { doc, getDoc, updateDoc, writeBatch } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
+import { newSessionSecret, sessionSecretRef } from '../features/qr/sessionSecretService';
 import { COLLECTIONS, Lab, Session, SessionStatus } from '../types';
 import { isSessionInLabs } from './denda/dendaCore';
 
@@ -38,10 +39,13 @@ export const setSessionStatus = async (
   }
 
   const now = new Date().toISOString();
-  await updateDoc(
-    ref,
-    status === 'DIBUKA'
-      ? { status, dibukaPada: now, dibukaOleh: actorUid }
-      : { status, ditutupPada: now },
-  );
+  if (status === 'DIBUKA') {
+    // buka sesi + buat kode qr dalam satu batch: sesi tidak pernah dibuka tanpa kode qr
+    const batch = writeBatch(db);
+    batch.update(ref, { status, dibukaPada: now, dibukaOleh: actorUid });
+    batch.set(sessionSecretRef(sessionId), newSessionSecret(actorUid));
+    await batch.commit();
+    return;
+  }
+  await updateDoc(ref, { status, ditutupPada: now });
 };

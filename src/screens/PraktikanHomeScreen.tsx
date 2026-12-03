@@ -4,7 +4,7 @@
 // - Menu Presensi dipindah ke tombol maskot di navigasi bawah; posisinya di menu 6 ikon diganti Denda.
 // - Kartu pengingat denda muncul di bawah kartu oranye jika ada tagihan belum lunas.
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { Href, router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -158,8 +158,9 @@ export default function PraktikanHomeScreen() {
         active="home"
         onHome={() => {}}
         onProfile={() => router.push('/profil')}
-        onMascot={goPresensi}
-        mascotLabel="Presensi"
+        // maskot membuka kamera untuk scan qr presensi dari asprak
+        onMascot={() => router.push('/qr/scan' as Href)}
+        mascotLabel="Scan QR presensi"
       />
     </SafeAreaView>
   );

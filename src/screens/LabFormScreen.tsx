@@ -30,7 +30,7 @@ import {
   resolveActionLabel,
   resolveLocationProblem,
 } from '../services/locationService';
-import { color, font, radius as r } from '../theme/tokens';
+import { color, font, radius as r, labUi } from '../theme/tokens';
 import { isValidCoordinate, parseCoordinateText } from '../utils/geo';
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -50,7 +50,7 @@ function Field({ label, ...props }: TextInputProps & { label: string }) {
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={color.placeholder}
-        selectionColor={color.purpleDeep}
+        selectionColor={labUi.primary}
         style={[styles.input, props.multiline && styles.multiline]}
         {...props}
       />
@@ -245,14 +245,14 @@ export default function LabFormScreen() {
 
   if (loading) {
     return (
-      <DecoratedScreen title="Ubah Lab" tone="asisten">
-        <ActivityIndicator color={color.plum} />
+      <DecoratedScreen title="Ubah Lab" tone="aslab">
+        <ActivityIndicator color={labUi.primary} />
       </DecoratedScreen>
     );
   }
 
   return (
-    <DecoratedScreen title={editingId ? 'Ubah Lab' : 'Tambah Lab'} tone="asisten">
+    <DecoratedScreen title={editingId ? 'Ubah Lab' : 'Tambah Lab'} tone="aslab">
       {!editingId && (
         <Section title="Lab Informatika" hint="Pilih salah satu: nama, gedung, koordinat, dan radius terisi otomatis dan masih bisa diubah.">
           <View style={styles.chips}>
@@ -350,7 +350,7 @@ export default function LabFormScreen() {
           disabled={!coordinateOk}
           style={({ pressed }) => [styles.outline, (!coordinateOk || pressed) && styles.pressed]}
         >
-          <Feather name="external-link" size={16} color={color.purpleInk} />
+          <Feather name="external-link" size={16} color={labUi.outline} />
           <Text style={styles.outlineText}>Cek titik di Google Maps</Text>
         </Pressable>
       </Section>
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: color.card,
     borderWidth: 3,
-    borderColor: color.lavender,
+    borderColor: labUi.cardBorder,
     borderRadius: r.card,
     padding: 20,
     gap: 10,
@@ -437,7 +437,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     borderRadius: r.pill,
     borderWidth: 1.5,
-    borderColor: color.purpleInk,
+    borderColor: labUi.inputBorder,
     fontFamily: font.regular,
     fontSize: 15,
     color: color.ink,
@@ -451,12 +451,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: color.lavender,
+    borderColor: labUi.cardBorder,
     backgroundColor: color.card,
   },
-  chipActive: { backgroundColor: color.plum, borderColor: color.plum },
+  chipActive: { backgroundColor: labUi.primary, borderColor: labUi.primary },
   chipSaved: { opacity: 0.5 },
-  chipText: { fontFamily: font.semibold, fontSize: 13, color: color.purpleInk },
+  chipText: { fontFamily: font.semibold, fontSize: 13, color: labUi.outline },
   chipTextActive: { color: color.onDark },
   hintError: { fontFamily: font.medium, fontSize: 12, color: color.danger },
   hintWarning: { fontFamily: font.medium, fontSize: 12, color: color.warning },
@@ -473,15 +473,15 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: r.pill,
     borderWidth: 1.5,
-    borderColor: color.purpleInk,
+    borderColor: labUi.outline,
   },
-  outlineText: { fontFamily: font.semibold, fontSize: 13, color: color.purpleInk },
+  outlineText: { fontFamily: font.semibold, fontSize: 13, color: labUi.outline },
   primary: {
     minHeight: 54,
     flexDirection: 'row',
     gap: 8,
     borderRadius: r.pill,
-    backgroundColor: color.plum,
+    backgroundColor: labUi.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -2,6 +2,8 @@
 // Data laboratorium (lokasi, koordinat, radius) di koleksi Firestore "labs".
 // Dipakai halaman peta (Programmer 2), validasi presensi (Programmer 1),
 // dan form jadwal saat asisten memilih ruang.
+// Keanggotaan kelas (labMembers) juga dikelola di sini: Kelola Lab = data ruang,
+// Kelola Kelas = (mata kuliah, kelas, ruang) beserta asprak & praktikannya.
 import {
   addDoc,
   arrayRemove,
@@ -20,7 +22,7 @@ import {
 import { db } from '../config/firebase';
 import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
 import { isValidCoordinate } from '../utils/geo';
-import { kelasLabel, kelasSlot, normalizeKelas } from '../utils/kelas';
+import { kelasLabel, kelasSlot, mataKuliahKey, normalizeKelas } from '../utils/kelas';
 
 export type Unsubscribe = () => void;
 
@@ -361,6 +363,215 @@ export async function removeMember(member: LabMember): Promise<void> {
   if (member.peran === 'PRAKTIKAN') {
     await syncUpcomingSessions(member.uid, { labId: member.labId, slot: member.slot }, null);
   }
+}
+
+// ===== Kelola Kelas (Sprint 4 lanjutan, khusus Aslab) =====
+// Tidak ada koleksi baru: sebuah kelas = slot (mata kuliah + kelas) yang punya anggota di labMembers.
+// Kelas baru dibuat dengan menambahkan asprak-nya, jadi kelas tanpa anggota tidak tersimpan.
+// Aturan: satu kelas hanya di satu ruang (slot yang sama tidak boleh ada di dua lab).
+
+// Akun yang bisa ditambahkan ke kelas (dibaca dari koleksi users).
+export type Person = { uid: string; nama: string; nim: string; email: string };
+
+export type KelasInfo = {
+  key: string; // `${labId}::${slot}`
+  labId: string;
+  lab: Lab | undefined; // undefined kalau ruangnya sudah dihapus
+  slot: string;
+  mataKuliah: string;
+  kelas: string;
+  asprak: LabMember[];
+  praktikan: LabMember[];
+  // true kalau slot yang sama juga tercatat di ruang lain (data lama/bulk). Perlu dirapikan.
+  conflict: boolean;
+};
+
+const byNama = (a: { nama: string }, b: { nama: string }) => a.nama.localeCompare(b.nama);
+
+// Mengelompokkan keanggotaan menjadi daftar kelas, urut mata kuliah -> kelas -> ruang.
+export function groupKelas(members: LabMember[], labs: Lab[]): KelasInfo[] {
+  const map = new Map<string, KelasInfo>();
+  const rooms = new Map<string, Set<string>>();
+  members.forEach((m) => {
+    if (!m.slot || !m.labId) return;
+    const key = `${m.labId}::${m.slot}`;
+    let k = map.get(key);
+    if (!k) {
+      k = {
+        key,
+        labId: m.labId,
+        lab: labs.find((l) => l.id === m.labId),
+        slot: m.slot,
+        mataKuliah: m.mataKuliah,
+        kelas: m.kelas,
+        asprak: [],
+        praktikan: [],
+        conflict: false,
+      };
+      map.set(key, k);
+    }
+    (m.peran === 'ASPRAK' ? k.asprak : k.praktikan).push(m);
+    const set = rooms.get(m.slot) ?? new Set<string>();
+    set.add(m.labId);
+    rooms.set(m.slot, set);
+  });
+  const list = [...map.values()];
+  list.forEach((k) => {
+    k.conflict = (rooms.get(k.slot)?.size ?? 0) > 1;
+    k.asprak.sort(byNama);
+    k.praktikan.sort(byNama);
+  });
+  return list.sort(
+    (a, b) =>
+      a.mataKuliah.localeCompare(b.mataKuliah) ||
+      a.kelas.localeCompare(b.kelas) ||
+      (a.lab?.nama ?? '').localeCompare(b.lab?.nama ?? ''),
+  );
+}
+
+// Ruang lain (selain exceptLabId) yang sudah memakai slot ini, atau undefined.
+export function findSlotRoom(slot: string, members: LabMember[], exceptLabId?: string): string | undefined {
+  return members.find((m) => m.slot === slot && m.labId !== exceptLabId)?.labId;
+}
+
+// Kelas lain pada mata kuliah yang sama tempat praktikan ini sudah terdaftar.
+// Satu praktikan hanya boleh punya satu kelas per mata kuliah (pindah lewat "Pindah kelas").
+export function findPraktikanClass(
+  uid: string,
+  mataKuliah: string,
+  members: LabMember[],
+): LabMember | undefined {
+  const mk = mataKuliahKey(mataKuliah);
+  return members.find((m) => m.uid === uid && m.peran === 'PRAKTIKAN' && mataKuliahKey(m.mataKuliah) === mk);
+}
+
+export type KelasInput = { labId: string; mataKuliah: string; kelas: string };
+
+// Validasi kelas baru. Mengembalikan pesan kesalahan, atau null kalau valid.
+export function validateKelas(input: KelasInput, members: LabMember[], labs: Lab[]): string | null {
+  if (!input.mataKuliah.trim()) return 'Mata kuliah wajib diisi.';
+  if (!normalizeKelas(input.kelas)) return 'Kelas wajib diisi.';
+  if (!input.labId) return 'Pilih ruang (lab) untuk kelas ini.';
+  if (!labs.some((l) => l.id === input.labId)) return 'Ruang tidak ditemukan. Mungkin sudah dihapus.';
+  const slot = kelasSlot(input.mataKuliah, input.kelas);
+  if (!slot) return 'Mata kuliah dan kelas harus memuat huruf atau angka.';
+  const label = `${input.mataKuliah.trim()} ${kelasLabel(input.kelas)}`;
+  const sameRoom = members.some((m) => m.slot === slot && m.labId === input.labId);
+  if (sameRoom) return `${label} sudah ada di ruang ini. Buka kelasnya untuk menambah anggota.`;
+  const otherRoom = findSlotRoom(slot, members, input.labId);
+  if (otherRoom) {
+    const nama = labs.find((l) => l.id === otherRoom)?.nama ?? 'ruang lain';
+    return `${label} sudah ada di ${nama}. Satu kelas hanya boleh di satu ruang.`;
+  }
+  return null;
+}
+
+// Akun pengguna untuk dipilih (realtime). Di users, asprak memakai role "ASISTEN".
+export function listenPeople(
+  peran: LabMemberRole,
+  onData: (people: Person[]) => void,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
+  const roles = peran === 'ASPRAK' ? ['ASISTEN', 'ASPRAK'] : ['PRAKTIKAN'];
+  return onSnapshot(
+    query(collection(db, COLLECTIONS.users), where('role', 'in', roles)),
+    (snapshot) => onData(
+      snapshot.docs
+        .map((d: { id: string; data: () => unknown }) => {
+          const data = (d.data() ?? {}) as Record<string, unknown>;
+          return {
+            uid: d.id,
+            nama: asText(data.nama ?? data.name).trim(),
+            nim: asText(data.nim).trim(),
+            email: asText(data.email).trim(),
+          };
+        })
+        .sort(byNama),
+    ),
+    (error) => onError?.(error),
+  );
+}
+
+export type AddResult = { added: number; skipped: string[] };
+
+// Menambahkan beberapa orang ke satu kelas. Yang sudah terdaftar dilewati (dicatat di skipped).
+// Praktikan baru ikut dimasukkan ke sesi kelas itu yang belum dibuka.
+export async function addPeopleToKelas(
+  target: KelasInput,
+  people: Person[],
+  peran: LabMemberRole,
+  ctx: { members: LabMember[]; labs: Lab[] },
+  aslabUid: string,
+): Promise<AddResult> {
+  const slot = kelasSlot(target.mataKuliah, target.kelas);
+  if (!slot) throw new Error('Mata kuliah dan kelas tidak valid.');
+  const otherRoom = findSlotRoom(slot, ctx.members, target.labId);
+  if (otherRoom) {
+    const nama = ctx.labs.find((l) => l.id === otherRoom)?.nama ?? 'ruang lain';
+    throw new Error(`Kelas ini sudah ada di ${nama}. Satu kelas hanya boleh di satu ruang.`);
+  }
+
+  const skipped: string[] = [];
+  const rows: { id: string; data: Record<string, unknown>; uid: string }[] = [];
+  const now = new Date().toISOString();
+  people.forEach((p) => {
+    const id = memberDocId(target.labId, slot, p.uid);
+    if (ctx.members.some((m) => m.id === id)) {
+      skipped.push(`${p.nama || p.nim}: sudah terdaftar di kelas ini.`);
+      return;
+    }
+    if (peran === 'PRAKTIKAN') {
+      const other = findPraktikanClass(p.uid, target.mataKuliah, ctx.members);
+      if (other) {
+        skipped.push(`${p.nama || p.nim}: sudah di ${kelasLabel(other.kelas)}. Pakai Pindah kelas.`);
+        return;
+      }
+    }
+    rows.push({
+      id,
+      uid: p.uid,
+      data: {
+        labId: target.labId,
+        uid: p.uid,
+        peran,
+        nama: p.nama,
+        nim: p.nim,
+        email: p.email,
+        kelas: normalizeKelas(target.kelas),
+        mataKuliah: target.mataKuliah.trim().replace(/\s+/g, ' '),
+        slot,
+        ditambahkanOleh: aslabUid,
+        ditambahkanPada: now,
+      },
+    });
+  });
+
+  for (let i = 0; i < rows.length; i += 450) {
+    const batch = writeBatch(db);
+    rows.slice(i, i + 450).forEach((r) => batch.set(doc(db, COLLECTIONS.labMembers, r.id), r.data));
+    await batch.commit();
+  }
+
+  if (peran === 'PRAKTIKAN' && rows.length > 0) {
+    const uids = rows.map((r) => r.uid);
+    for (const d of await upcomingClassSessions(target.labId, slot)) {
+      await updateDoc(d.ref, { enrolledStudents: arrayUnion(...uids) });
+    }
+  }
+  return { added: rows.length, skipped };
+}
+
+// Membuat kelas baru: kelas tersimpan begitu asprak-nya ditambahkan ke labMembers.
+export async function createKelas(
+  input: KelasInput,
+  asprak: Person[],
+  ctx: { members: LabMember[]; labs: Lab[] },
+  aslabUid: string,
+): Promise<AddResult> {
+  const problem = validateKelas(input, ctx.members, ctx.labs);
+  if (problem) throw new Error(problem);
+  if (asprak.length === 0) throw new Error('Pilih minimal satu asprak untuk kelas ini.');
+  return addPeopleToKelas(input, asprak, 'ASPRAK', ctx, aslabUid);
 }
 
 // Mengubah kode error Firestore menjadi pesan yang bisa dibaca pengguna.

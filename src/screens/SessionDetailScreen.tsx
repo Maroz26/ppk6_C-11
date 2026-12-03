@@ -390,7 +390,11 @@ function PraktikanSection({ session }: { session: Session }) {
           onPress={() => router.push({ pathname: '/praktikan/izin', params: { sessionId: session.id } })}
         />
       )}
-      {state === 'HADIR' && !reviewed && (
+      {/* ulasan baru bisa ditulis setelah sesi ditutup */}
+      {state === 'HADIR' && !reviewed && session.status !== 'DITUTUP' && (
+        <Text style={styles.small}>Ulasan bisa ditulis setelah sesi ditutup asisten.</Text>
+      )}
+      {state === 'HADIR' && !reviewed && session.status === 'DITUTUP' && (
         <BigButton
           label="Tulis Ulasan"
           icon="message-circle"
@@ -444,7 +448,8 @@ export default function SessionDetailScreen() {
             <InfoCard
               session={session}
               location={location}
-              onEdit={isAsisten ? () => router.push(`/sesi/form?id=${session.id}`) : undefined}
+              // sesi ditutup tidak bisa diubah, jadi tombol pensil disembunyikan
+              onEdit={isAsisten && session.status !== 'DITUTUP' ? () => router.push(`/sesi/form?id=${session.id}`) : undefined}
             />
             {isAsisten ? <AsistenSection session={session} lab={lab} /> : <PraktikanSection session={session} />}
           </View>

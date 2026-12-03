@@ -11,10 +11,10 @@ import { authErrorMessage, registerUser, validateRegister } from '../services/au
 import { color, font, radius } from '../theme/tokens';
 import { Role } from '../types';
 
+// Register hanya untuk Praktikan dan Asprak. Akun Aslab dibuat manual di Firebase Console.
 const ROLES: { value: Role; label: string }[] = [
   { value: 'PRAKTIKAN', label: 'Praktikan' },
   { value: 'ASISTEN', label: 'Asisten' },
-  { value: 'ASLAB', label: 'Aslab' },
 ];
 
 export default function RegisterScreen() {
