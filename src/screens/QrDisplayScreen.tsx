@@ -8,8 +8,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { DecoratedScreen } from '../components/ui/DecoratedScreen';
 import { useApp } from '../context/AppContext';
 import { QrCode } from '../features/qr/QrCode';
-import { ensureSessionSecret, listenSessionSecret, SessionSecret } from '../features/qr/sessionSecretService';
 import { useAsprakScope } from '../hooks/useAsprakScope';
+import { ensureSessionSecret, listenSessionSecret, SessionSecret } from '../services/sessionSecretService';
 import { color, font, radius } from '../theme/tokens';
 import { formatTanggal } from '../utils/formatTime';
 import { buildQrPayload } from '../utils/qrPayload';
