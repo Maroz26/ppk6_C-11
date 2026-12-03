@@ -7,6 +7,7 @@ import { COLLECTIONS, Lab, Session, SessionStatus } from '../types';
 import { isSessionInLabs } from './denda/dendaCore';
 
 export type SessionControlScope = {
+  // Kunci cakupan Asprak "labId::slot" (per kelas); nama field dipertahankan agar pemanggil lama tetap jalan.
   allowedLabIds: ReadonlySet<string>;
   labs: readonly Pick<Lab, 'id' | 'nama'>[];
 };
@@ -25,7 +26,7 @@ export const setSessionStatus = async (
 
   const sessionData = snapshot.data() as Session;
   if (scope && !isSessionInLabs(sessionData, scope.labs, scope.allowedLabIds)) {
-    throw new Error('Kamu hanya dapat membuka atau menutup sesi pada laboratorium yang menjadi tanggung jawabmu.');
+    throw new Error('Kamu hanya dapat membuka atau menutup sesi pada kelas yang kamu ampu.');
   }
 
   const current = sessionData.status;

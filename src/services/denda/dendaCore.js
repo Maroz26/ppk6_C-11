@@ -135,15 +135,53 @@ function resolveSessionLabId(session, labs) {
   return byName ? byName.id : null;
 }
 
-function isSessionInLabs(session, labs, assignedLabIds) {
-  const ids = assignedLabIds instanceof Set ? assignedLabIds : new Set(assignedLabIds || []);
-  if (ids.size === 0) return false;
-  const resolved = resolveSessionLabId(session, labs);
-  return resolved ? ids.has(resolved) : false;
+// ===== Cakupan Asprak per kelas =====
+// Harus identik dengan normalizeKelas & kelasSlot di src/utils/kelas.ts.
+function normalizeKelas(raw) {
+  const text = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!text) return '';
+  const match = text.match(/^kelas\s*[-:]?\s*(.*)$/i);
+  const rest = (match ? match[1] : text).trim();
+  if (!rest) return '';
+  return rest.length <= 3 ? rest.toUpperCase() : rest;
 }
 
-function filterSessionsForAsprak(sessions, labs, assignedLabIds) {
-  return (sessions || []).filter((s) => isSessionInLabs(s, labs, assignedLabIds));
+function slugText(raw) {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// ("Pemrograman Web", "A") -> "pemrograman-web--a"
+function kelasSlot(mataKuliah, kelas) {
+  const mk = slugText(mataKuliah);
+  const kl = slugText(normalizeKelas(kelas));
+  if (!mk || !kl) return '';
+  return `${mk}--${kl}`;
+}
+
+// Kunci cakupan Asprak: "labId::slot". Keanggotaan lama tanpa slot -> "labId" (seluruh lab).
+function scopeKey(labId, slot) {
+  if (!labId) return '';
+  return slot ? `${labId}::${slot}` : labId;
+}
+
+// Sesi masuk cakupan jika lab sesi + slot (praktikum, kelas) sesi cocok dengan salah satu kunci.
+// Kunci berupa labId saja (data lama) tetap diterima agar tidak memutus akses lama.
+function isSessionInLabs(session, labs, allowedKeys) {
+  const keys = allowedKeys instanceof Set ? allowedKeys : new Set(allowedKeys || []);
+  if (keys.size === 0) return false;
+  const resolved = resolveSessionLabId(session, labs);
+  if (!resolved) return false;
+  if (keys.has(resolved)) return true;
+  const slot = kelasSlot(session && session.praktikum, session && session.kelas);
+  return slot ? keys.has(scopeKey(resolved, slot)) : false;
+}
+
+function filterSessionsForAsprak(sessions, labs, allowedKeys) {
+  return (sessions || []).filter((s) => isSessionInLabs(s, labs, allowedKeys));
 }
 
 module.exports = {
@@ -158,4 +196,7 @@ module.exports = {
   resolveSessionLabId,
   isSessionInLabs,
   filterSessionsForAsprak,
+  normalizeKelas,
+  kelasSlot,
+  scopeKey,
 };

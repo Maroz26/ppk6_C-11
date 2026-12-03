@@ -147,7 +147,7 @@ function BigButton({ label, onPress, variant = 'primary', icon }: {
 
 function AsistenSection({ session, lab }: { session: Session; lab?: Lab }) {
   const { currentUser } = useApp();
-  const { labs, assignedLabIds, loading: scopeLoading } = useAsprakScope(currentUser?.id, true);
+  const { labs, scopeKeys, loading: scopeLoading } = useAsprakScope(currentUser?.id, true);
   const { data: attendances } = useSessionAttendances(session.id);
   const { data: fines } = useSessionFines(session.id);
   const { data: reviews } = useSessionReviews(session.id);
@@ -158,7 +158,7 @@ function AsistenSection({ session, lab }: { session: Session; lab?: Lab }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
-  const inScope = isSessionInAsprakScope(session, labs, assignedLabIds);
+  const inScope = isSessionInAsprakScope(session, labs, scopeKeys);
 
   // Profil praktikan terdaftar diambil ulang saat daftar praktikan sesi berubah.
   const enrolledKey = (session.enrolledStudents ?? []).join(',');
@@ -211,7 +211,7 @@ function AsistenSection({ session, lab }: { session: Session; lab?: Lab }) {
     setActionError('');
     try {
       await setSessionStatus(session.id, pending, currentUser.id, {
-        allowedLabIds: assignedLabIds,
+        allowedLabIds: scopeKeys,
         labs,
       });
       setPending(null);

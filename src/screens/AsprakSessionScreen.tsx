@@ -49,7 +49,7 @@ export default function AsprakSessionScreen() {
   const {
     labs,
     assignedLabs,
-    assignedLabIds,
+    scopeKeys,
     praktikanMembers,
     filterSessions,
     loading: scopeLoading,
@@ -104,7 +104,7 @@ export default function AsprakSessionScreen() {
     setActionError('');
     try {
       await setSessionStatus(pending.session.id, pending.next, uid, {
-        allowedLabIds: assignedLabIds,
+        allowedLabIds: scopeKeys,
         labs,
       });
       setPending(null);

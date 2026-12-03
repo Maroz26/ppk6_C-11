@@ -43,14 +43,19 @@ export function resolveSessionLabId(
   labs: readonly Pick<Lab, 'id' | 'nama'>[],
 ): string | null;
 
+// allowedKeys berisi kunci cakupan dari scopeKey(): "labId::slot" (per kelas) atau "labId" (data lama).
 export function isSessionInLabs(
-  session: Pick<Session, 'labId' | 'ruang'> | null | undefined,
+  session: (Pick<Session, 'labId' | 'ruang'> & Partial<Pick<Session, 'praktikum' | 'kelas'>>) | null | undefined,
   labs: readonly Pick<Lab, 'id' | 'nama'>[],
-  assignedLabIds: ReadonlySet<string> | readonly string[],
+  allowedKeys: ReadonlySet<string> | readonly string[],
 ): boolean;
 
 export function filterSessionsForAsprak(
   sessions: readonly Session[],
   labs: readonly Pick<Lab, 'id' | 'nama'>[],
-  assignedLabIds: ReadonlySet<string> | readonly string[],
+  allowedKeys: ReadonlySet<string> | readonly string[],
 ): Session[];
+
+export function normalizeKelas(raw: unknown): string;
+export function kelasSlot(mataKuliah: unknown, kelas: unknown): string;
+export function scopeKey(labId: string, slot?: string): string;

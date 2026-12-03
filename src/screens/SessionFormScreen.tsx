@@ -24,6 +24,7 @@ import { Hills } from '../components/ui/Hills';
 import { useApp } from '../context/AppContext';
 import { useAsprakScope } from '../hooks/useAsprakScope';
 import { isSessionInAsprakScope } from '../services/asprakService';
+import { isSessionInLabs } from '../services/denda/dendaCore';
 import { findLabForSession } from '../services/labService';
 import {
   createSession,
@@ -390,7 +391,7 @@ export default function SessionFormScreen() {
   const {
     labs,
     assignedLabs,
-    assignedLabIds,
+    scopeKeys,
     praktikanMembers,
     loading: labsLoading,
     error: labsError,
@@ -479,8 +480,9 @@ export default function SessionFormScreen() {
   }
 
   async function submit() {
-    if (selectedLab && !assignedLabIds.has(selectedLab.id)) {
-      setMessage('Kamu hanya dapat membuat atau mengubah sesi untuk lab tanggung jawabmu.');
+    // Sesi harus berada di kelas yang diampu: lab + mata kuliah + kelas.
+    if (selectedLab && !isSessionInLabs({ labId: selectedLab.id, ruang: selectedLab.nama, praktikum, kelas }, labs, scopeKeys)) {
+      setMessage('Kamu hanya dapat membuat atau mengubah sesi untuk kelas yang kamu ampu (lab, mata kuliah, dan kelas harus sesuai penugasan Aslab).');
       return;
     }
     const allowedUids = new Set(labPraktikan.map((m) => m.uid));
@@ -549,7 +551,7 @@ export default function SessionFormScreen() {
     : PRAKTIKUM_OPTIONS;
 
   const notAllowed = role !== 'ASISTEN';
-  const outOfScope = isEdit && !!editing && !labsLoading && !isSessionInAsprakScope(editing, labs, assignedLabIds);
+  const outOfScope = isEdit && !!editing && !labsLoading && !isSessionInAsprakScope(editing, labs, scopeKeys);
   const notFound = isEdit && !editing && !deleted.current;
   const title = isEdit ? 'Ubah Sesi' : 'Tambah Sesi';
 

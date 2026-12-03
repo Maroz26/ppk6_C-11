@@ -92,10 +92,11 @@ export function getAssignedLabs(labs: readonly Lab[], memberships: readonly LabM
   return labs.filter((l) => ids.has(l.id));
 }
 
+// scopeKeys: kunci cakupan "labId::slot" dari useAsprakScope (per kelas yang diampu).
 export function isSessionInAsprakScope(
   session: Session,
   labs: readonly Lab[],
-  assignedLabIds: ReadonlySet<string>,
+  scopeKeys: ReadonlySet<string>,
 ): boolean {
-  return isSessionInLabs(session, labs, assignedLabIds);
+  return isSessionInLabs(session, labs, scopeKeys);
 }
