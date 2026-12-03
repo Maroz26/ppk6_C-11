@@ -3,7 +3,7 @@
 // dipilih lewat ?mode=lab|praktikan|asprak:
 //   unduh template -> unggah CSV/XLSX (atau tambah satu baris manual)
 //   -> daftar hasil yang bisa diedit, diterima, atau ditolak -> simpan.
-// Kerangka halaman sama seperti LabFormScreen (DecoratedScreen tone "asisten").
+// Kerangka halaman sama seperti LabFormScreen (DecoratedScreen tone "aslab").
 import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
@@ -38,7 +38,7 @@ import {
 } from '../services/bulkInsertService';
 import { labErrorMessage } from '../services/labService';
 import { kelasChoices, kelasKey, kelasLabel, normalizeKelas } from '../utils/kelas';
-import { color, font, radius as r, shadow } from '../theme/tokens';
+import { color, font, radius as r, shadow, labUi } from '../theme/tokens';
 import { LabMemberRole } from '../types';
 
 const FALLBACK_MODES: Record<BulkMode, { label: string; hint: string }> = {
@@ -79,7 +79,7 @@ function MiniField({ label, invalid, ...props }: TextInputProps & { label: strin
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={color.placeholder}
-        selectionColor={color.purpleDeep}
+        selectionColor={labUi.primary}
         autoCorrect={false}
         style={[styles.input, invalid && styles.inputInvalid]}
         {...props}
@@ -272,7 +272,7 @@ export default function BulkInsertScreen() {
 
   if (!isAslab) {
     return (
-      <DecoratedScreen title="Insert Data" tone="asisten">
+      <DecoratedScreen title="Insert Data" tone="aslab">
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Khusus Aslab</Text>
           <Text style={styles.muted}>Halaman ini hanya untuk akun dengan peran Aslab.</Text>
@@ -284,7 +284,7 @@ export default function BulkInsertScreen() {
   return (
     <DecoratedScreen
       title="Insert Data"
-      tone="asisten"
+      tone="aslab"
       footer={
         <Pressable
           accessibilityRole="button"
@@ -333,9 +333,9 @@ export default function BulkInsertScreen() {
               style={({ pressed }) => [styles.outline, styles.flex, (pressed || sharing !== null) && styles.pressed]}
             >
               {sharing === format ? (
-                <ActivityIndicator color={color.purpleInk} />
+                <ActivityIndicator color={labUi.outline} />
               ) : (
-                <Feather name="download" size={16} color={color.purpleInk} />
+                <Feather name="download" size={16} color={labUi.outline} />
               )}
               <Text style={styles.outlineText}>{format.toUpperCase()}</Text>
             </Pressable>
@@ -362,9 +362,9 @@ export default function BulkInsertScreen() {
                 style={({ pressed }) => [styles.outline, styles.flex, (pressed || disabled) && styles.pressed]}
               >
                 {exporting === format ? (
-                  <ActivityIndicator color={color.purpleInk} />
+                  <ActivityIndicator color={labUi.outline} />
                 ) : (
-                  <Feather name="share" size={16} color={color.purpleInk} />
+                  <Feather name="share" size={16} color={labUi.outline} />
                 )}
                 <Text style={styles.outlineText}>Ekspor {format.toUpperCase()}</Text>
               </Pressable>
@@ -389,7 +389,7 @@ export default function BulkInsertScreen() {
             onPress={addManual}
             style={({ pressed }) => [styles.outline, styles.flex, pressed && styles.pressed]}
           >
-            <Feather name="plus" size={16} color={color.purpleInk} />
+            <Feather name="plus" size={16} color={labUi.outline} />
             <Text style={styles.outlineText}>Tambah baris</Text>
           </Pressable>
         </View>
@@ -689,7 +689,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: color.card,
     borderWidth: 3,
-    borderColor: color.lavender,
+    borderColor: labUi.cardBorder,
     borderRadius: r.card,
     padding: 20,
     gap: 10,
@@ -706,11 +706,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: color.lavender,
+    borderColor: labUi.cardBorder,
     backgroundColor: color.card,
   },
-  chipActive: { backgroundColor: color.plum, borderColor: color.plum },
-  chipText: { fontFamily: font.semibold, fontSize: 14, color: color.purpleInk },
+  chipActive: { backgroundColor: labUi.primary, borderColor: labUi.primary },
+  chipText: { fontFamily: font.semibold, fontSize: 14, color: labUi.outline },
   chipTextActive: { color: color.onDark },
 
   primary: {
@@ -718,7 +718,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     borderRadius: r.pill,
-    backgroundColor: color.plum,
+    backgroundColor: labUi.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -731,9 +731,9 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: r.pill,
     borderWidth: 1.5,
-    borderColor: color.purpleInk,
+    borderColor: labUi.outline,
   },
-  outlineText: { fontFamily: font.semibold, fontSize: 14, color: color.purpleInk },
+  outlineText: { fontFamily: font.semibold, fontSize: 14, color: labUi.outline },
   backLink: { alignSelf: 'center', paddingVertical: 8 },
 
   noticeBanner: { fontFamily: font.medium, fontSize: 13, lineHeight: 19, color: color.success, backgroundColor: color.successSoft, borderRadius: r.sm, padding: 12 },
@@ -755,7 +755,7 @@ const styles = StyleSheet.create({
   rowProblem: { borderColor: color.warning },
   rowDenied: { opacity: 0.6, borderColor: color.divider },
   rowHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowIndex: { fontFamily: font.display, fontSize: 16, color: color.purpleInk },
+  rowIndex: { fontFamily: font.display, fontSize: 16, color: labUi.secondaryInk },
   decision: {
     minHeight: 32,
     paddingHorizontal: 12,
@@ -763,12 +763,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: color.lavender,
+    borderColor: labUi.cardBorder,
     backgroundColor: color.card,
   },
   decisionAccept: { backgroundColor: color.success, borderColor: color.success },
   decisionDeny: { backgroundColor: color.danger, borderColor: color.danger },
-  decisionText: { fontFamily: font.semibold, fontSize: 12, color: color.purpleInk },
+  decisionText: { fontFamily: font.semibold, fontSize: 12, color: labUi.outline },
   decisionTextOn: { color: color.onDark },
 
   field: { gap: 4 },
@@ -778,7 +778,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: r.pill,
     borderWidth: 1.5,
-    borderColor: color.purpleInk,
+    borderColor: labUi.inputBorder,
     backgroundColor: color.card,
     fontFamily: font.regular,
     fontSize: 14,
@@ -787,14 +787,14 @@ const styles = StyleSheet.create({
   inputInvalid: { borderColor: color.danger, backgroundColor: color.dangerSoft },
 
   suggest: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  suggestChip: { paddingHorizontal: 12, minHeight: 32, borderRadius: r.pill, justifyContent: 'center', backgroundColor: color.lavenderSoft },
-  suggestChipActive: { backgroundColor: color.plum },
-  suggestText: { fontFamily: font.semibold, fontSize: 12, color: color.purpleInk },
+  suggestChip: { paddingHorizontal: 12, minHeight: 32, borderRadius: r.pill, justifyContent: 'center', backgroundColor: labUi.warmSoft },
+  suggestChipActive: { backgroundColor: labUi.warm },
+  suggestText: { fontFamily: font.semibold, fontSize: 12, color: labUi.warm },
   suggestTextActive: { color: color.onDark },
 
   clearLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', minHeight: 32 },
   clearText: { fontFamily: font.semibold, fontSize: 12, color: color.danger },
 
-  saveButton: { minHeight: 54, borderRadius: r.pill, backgroundColor: color.plum, alignItems: 'center', justifyContent: 'center' },
+  saveButton: { minHeight: 54, borderRadius: r.pill, backgroundColor: labUi.primary, alignItems: 'center', justifyContent: 'center' },
   saveText: { fontFamily: font.display, fontSize: 20, color: color.onDark },
 });

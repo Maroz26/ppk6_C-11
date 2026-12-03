@@ -2,8 +2,10 @@ import { Feather } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { images } from '../../theme/assets';
 import { color, font, roleTheme, RoleTone } from '../../theme/tokens';
+import { aslabImages } from './aslabImages';
 
 // Header beranda: kepala maskot, "Hi, Nama!", NIM, dan lonceng.
+// tone="aslab": kepala maskot diganti bunny Aslab (berkacamata satu).
 export function GreetingHeader({ name, subtitle, onBellPress, badge = 0, tone = 'praktikan' }: {
   name: string;
   subtitle: string;
@@ -15,7 +17,7 @@ export function GreetingHeader({ name, subtitle, onBellPress, badge = 0, tone = 
   const firstName = name.trim().split(/\s+/)[0] || name;
   return (
     <View style={styles.row}>
-      <Image source={images.mascotHead} style={styles.mascot} resizeMode="contain" />
+      <Image source={tone === 'aslab' ? aslabImages.mascotHead : images.mascotHead} style={styles.mascot} resizeMode="contain" />
       <View style={styles.texts}>
         <Text style={[styles.hi, { color: theme.greeting }]} numberOfLines={1}>
           Hi, <Text style={styles.name}>{firstName}</Text>!

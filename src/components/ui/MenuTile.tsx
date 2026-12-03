@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MenuIconName, menuIcons } from '../../theme/assets';
 import { radius, roleTheme, RoleTone } from '../../theme/tokens';
 
@@ -8,6 +8,8 @@ export type MenuItem = {
   label: string;
   // Ikon PNG dari Figma. Kalau belum ada, pakai ikon Feather sebagai pengganti sementara.
   icon?: MenuIconName;
+  // Ikon PNG di luar daftar menuIcons (mis. ikon khusus Aslab). Diwarnai sama seperti `icon`.
+  image?: ImageSourcePropType;
   feather?: keyof typeof Feather.glyphMap;
   onPress: () => void;
 };
@@ -23,9 +25,9 @@ export function MenuTile({ item, tone = 'praktikan' }: { item: MenuItem; tone?: 
       style={({ pressed }) => [styles.wrap, pressed && styles.pressed]}
     >
       <View style={[styles.tile, { backgroundColor: theme.tileBg }]}>
-        {item.icon ? (
+        {item.icon || item.image ? (
           <Image
-            source={menuIcons[item.icon]}
+            source={item.image ?? menuIcons[item.icon as MenuIconName]}
             style={[styles.icon, theme.iconTint ? { tintColor: theme.iconTint } : null]}
             resizeMode="contain"
           />
