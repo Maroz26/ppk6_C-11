@@ -67,7 +67,8 @@ export default function KelolaSesiScreen() {
         rightLabel={`Kelas ${s.kelas} · P${s.pertemuan}`}
         status={s.status}
         onPress={() => router.push(`/sesi/${s.id}`)}
-        onEdit={() => router.push(`/sesi/form?id=${s.id}`)}
+        // sesi ditutup tidak bisa diubah, jadi tombol pensil disembunyikan
+        onEdit={s.status !== 'DITUTUP' ? () => router.push(`/sesi/form?id=${s.id}`) : undefined}
       />
     );
   }

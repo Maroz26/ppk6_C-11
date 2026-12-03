@@ -69,11 +69,11 @@ function StudentReviews() {
   const [feedback, setFeedback] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Sesi yang bisa diulas: sudah dibuka atau ditutup, dan belum pernah kamu ulas.
+  // sesi yang bisa diulas: sudah ditutup asisten, dan belum pernah kamu ulas (rules juga mengecek DITUTUP)
   const reviewable = useMemo(() => {
     const done = new Set(reviews.map((r) => r.sessionId));
     return sessions
-      .filter((s) => s.status !== 'BELUM_DIBUKA' && !done.has(s.id))
+      .filter((s) => s.status === 'DITUTUP' && !done.has(s.id))
       .sort((a, b) => `${b.tanggal} ${b.jamMulai}`.localeCompare(`${a.tanggal} ${a.jamMulai}`));
   }, [sessions, reviews]);
 
@@ -97,8 +97,14 @@ function StudentReviews() {
       setTeks('');
       setSelected(null);
       setFeedback('Terima kasih! Ulasanmu sudah tersimpan.');
-    } catch {
-      setError('Gagal mengirim. Periksa koneksi lalu coba lagi.');
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      // rules menolak ulasan untuk sesi yang belum ditutup
+      setError(
+        code === 'firestore/permission-denied'
+          ? 'Ulasan hanya bisa dikirim setelah sesi ditutup asisten.'
+          : 'Gagal mengirim. Periksa koneksi lalu coba lagi.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -167,7 +173,7 @@ function StudentReviews() {
       <BottomSheet visible={picker} title="Pilih sesi" onClose={() => setPicker(false)}>
         {reviewable.length === 0 ? (
           <Text style={styles.helper}>
-            Belum ada sesi yang bisa diulas. Sesi harus sudah dibuka asisten, dan setiap sesi hanya bisa diulas sekali.
+            Belum ada sesi yang bisa diulas. Ulasan bisa ditulis setelah sesi ditutup asisten, dan setiap sesi hanya bisa diulas sekali.
           </Text>
         ) : (
           <ScrollView style={styles.sheetList}>

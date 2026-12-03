@@ -32,11 +32,12 @@ service cloud.firestore {
     }
 
     // Profil pengguna: dibuat sendiri saat register, peran tidak bisa diganti.
+    // Register hanya untuk Praktikan & Asprak; akun Aslab dibuat manual di Firebase Console.
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAsisten() || isAslab());
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.role in ['ASISTEN', 'PRAKTIKAN', 'ASLAB']
+        && request.resource.data.role in ['ASISTEN', 'PRAKTIKAN']
         && request.resource.data.nama is string
         && request.resource.data.nim is string;
       allow update: if signedIn()
@@ -52,10 +53,15 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid in resource.data.enrolledStudents);
       allow create: if isAsisten()
         && request.resource.data.dibuatOleh == request.auth.uid;
+      // Sesi DITUTUP tidak bisa diubah lagi. Menutup sesi tetap jalan karena
+      // saat itu status lamanya (resource) masih DIBUKA.
       allow update: if isAsisten()
+        && resource.data.status != 'DITUTUP'
         && request.resource.data.dibuatOleh == resource.data.dibuatOleh;
-      // Aslab hanya boleh menyelaraskan daftar peserta saat memindah/mengeluarkan praktikan.
+      // Aslab hanya boleh menyelaraskan daftar peserta saat memindah/mengeluarkan praktikan
+      // (labService hanya menyentuh sesi BELUM_DIBUKA).
       allow update: if isAslab()
+        && resource.data.status != 'DITUTUP'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enrolledStudents']);
       allow delete: if isAsisten()
         && resource.data.dibuatOleh == request.auth.uid;
@@ -71,8 +77,26 @@ service cloud.firestore {
         && request.resource.data.praktikanId == request.auth.uid
         && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
         && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'DIBUKA'
-        && request.auth.uid in get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.enrolledStudents;
+        && request.auth.uid in get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.enrolledStudents
+        // kode dari qr asprak harus sama dengan sessionSecrets/{sessionId}
+        && request.resource.data.kode is string
+        && request.resource.data.kode == get(/databases/$(database)/documents/sessionSecrets/$(request.resource.data.sessionId)).data.kode;
       allow update, delete: if false;
+    }
+
+    // kode qr presensi per sesi. dipisah dari dokumen sesi karena praktikan bisa membaca sesi.
+    // praktikan tidak bisa membaca kode ini; rules attendances yang mencocokkannya.
+    // dibuat saat sesi dibuka (satu batch dengan update status), hanya untuk sesi DIBUKA.
+    // update diizinkan supaya sesi demo yang di-seed ulang tetap bisa dibuka lagi.
+    match /sessionSecrets/{sessionId} {
+      allow read: if isAsisten();
+      allow create, update: if isAsisten()
+        && request.resource.data.keys().hasOnly(['kode', 'dibuatOleh', 'dibuatPada'])
+        && request.resource.data.kode is string
+        && request.resource.data.kode.matches('^[a-f0-9]{32}$')
+        && request.resource.data.dibuatOleh == request.auth.uid
+        && getAfter(/databases/$(database)/documents/sessions/$(sessionId)).data.status == 'DIBUKA';
+      allow delete: if false;
     }
 
     // Izin: diajukan praktikan, diputuskan manual oleh asisten.
@@ -151,11 +175,14 @@ service cloud.firestore {
     }
 
     // Kesan & pesan: ditulis praktikan, dibaca asisten.
+    // ulasan hanya bisa dibuat setelah sesinya DITUTUP.
     match /reviews/{reviewId} {
       allow read: if isAsisten()
         || (signedIn() && resource.data.praktikanId == request.auth.uid);
       allow create: if isPraktikan()
         && request.resource.data.praktikanId == request.auth.uid
+        && request.resource.data.sessionId is string
+        && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'DITUTUP'
         && request.resource.data.teks is string
         && request.resource.data.teks.size() > 0
         && request.resource.data.sentimen is string;

@@ -2,7 +2,7 @@
 // Profil pengguna (praktikan & asisten): data akun dan tombol keluar.
 // Sprint 4: praktikan punya pintasan ke Denda & Pembayaran dan Riwayat Pembayaran.
 import { Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { Href, router } from 'expo-router';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackHeader } from '../components/ui/BackHeader';
@@ -89,9 +89,10 @@ export default function ProfileScreen() {
       <BottomNav
         active="profile"
         tone={isStaff ? 'asisten' : 'praktikan'}
-        mascotPlus={isStaff}
-        mascotLabel={isAslab ? 'Tambah lab' : undefined}
-        onMascot={isAslab ? () => router.push('/lab/form') : role === 'ASISTEN' ? () => router.push('/sesi/form') : undefined}
+        mascotPlus={isAslab}
+        mascotLabel={isAslab ? 'Tambah lab' : role === 'ASISTEN' ? 'Tampilkan QR presensi' : 'Scan QR presensi'}
+        // aslab: tambah lab, asprak: tampilkan qr sesi yang dibuka, praktikan: scan qr
+        onMascot={isAslab ? () => router.push('/lab/form') : role === 'ASISTEN' ? () => router.push('/qr/tampil' as Href) : () => router.push('/qr/scan' as Href)}
         onHome={() => router.replace(home)}
         onProfile={() => {}}
       />
