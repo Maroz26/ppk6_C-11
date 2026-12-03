@@ -5,17 +5,20 @@
 //    {labId}_{slot}_{uid}. Mata kuliah/kelas diambil dari dokumen anggota, kalau kosong
 //    dari field lama di dokumen lab.
 // 2. Field mataKuliah & kelas dihapus dari dokumen labs.
-// Anggota yang mata kuliah/kelasnya tidak bisa ditentukan hanya dilaporkan (insert ulang lewat app).
+// Anggota yang mata kuliah/kelasnya tidak bisa ditentukan hanya dilaporkan (insert ulang lewat app),
+// kecuali ditambah --hapus-tak-lengkap: dokumen lama itu dihapus supaya bisa di-insert ulang bersih.
 //
 // Pemakaian (dari folder root project):
 //   node notifier/migrateKelas.js            -> uji coba, hanya menampilkan rencana
 //   node notifier/migrateKelas.js --jalankan -> benar-benar menulis ke Firestore
+//   node notifier/migrateKelas.js --jalankan --hapus-tak-lengkap -> juga menghapus anggota tanpa mk/kelas
 const path = require('path');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { kelasSlot, normalizeKelas } = require('../src/services/denda/dendaCore');
 
 const RUN = process.argv.includes('--jalankan');
+const HAPUS = process.argv.includes('--hapus-tak-lengkap');
 const keyPath =
   process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, 'serviceAccountKey.json');
 
@@ -54,6 +57,7 @@ async function main() {
     const slot = kelasSlot(mataKuliah, kelas);
     if (!slot) {
       gagal.push(`${docSnap.id}: ${m.nama || m.uid} (${m.peran}) di ${lab.nama} belum punya mata kuliah/kelas`);
+      if (HAPUS && RUN) await docSnap.ref.delete();
       continue;
     }
 
@@ -101,7 +105,7 @@ async function main() {
   console.log(`Pindah id        : ${pindah}`);
   console.log(`Lab dibersihkan  : ${labDibersihkan}`);
   if (gagal.length) {
-    console.log(`Perlu insert ulang (${gagal.length}):`);
+    console.log(`${HAPUS ? (RUN ? 'Dihapus' : 'Akan dihapus') : 'Perlu insert ulang'} (${gagal.length}):`);
     gagal.forEach((g) => console.log(`  - ${g}`));
   }
   if (!RUN) console.log('\nBelum ada yang ditulis. Jalankan lagi dengan --jalankan bila rencana di atas sudah benar.');

@@ -110,8 +110,11 @@ export default function LabManagementScreen() {
   }
 
   const moveTargets = movingMember ? listMoveTargets(movingMember, labs, members) : [];
+  // Anggota ruang ini, dikelompokkan per kelas (mata kuliah + kelas).
   const sheetMembers = sheetLab
-    ? members.filter((m) => m.labId === sheetLab.id && m.peran === tab)
+    ? members
+        .filter((m) => m.labId === sheetLab.id && m.peran === tab)
+        .sort((a, b) => `${a.slot} ${a.nama}`.localeCompare(`${b.slot} ${b.nama}`))
     : [];
   const deleteCount = deleteTarget ? counts.get(deleteTarget.id) : undefined;
   const deleteUsage = deleteTarget ? sessionUsage(deleteTarget) : 0;
@@ -256,7 +259,7 @@ export default function LabManagementScreen() {
       {/* Anggota lab + pindah praktikan */}
       <BottomSheet
         visible={!!sheetLab && !action}
-        title={movingMember ? 'Pilih lab tujuan' : sheetLab ? `Anggota ${sheetLab.nama}` : ''}
+        title={movingMember ? 'Pilih kelas tujuan' : sheetLab ? `Kelas di ${sheetLab.nama}` : ''}
         onClose={closeSheet}
       >
         {sheetLab && !movingMember && (
@@ -264,7 +267,9 @@ export default function LabManagementScreen() {
             <View style={styles.tabs}>
               {(['PRAKTIKAN', 'ASPRAK'] as LabMemberRole[]).map((value) => {
                 const active = tab === value;
-                const total = members.filter((m) => m.labId === sheetLab.id && m.peran === value).length;
+                const total = new Set(
+                  members.filter((m) => m.labId === sheetLab.id && m.peran === value).map((m) => m.uid),
+                ).size;
                 return (
                   <Pressable
                     key={value}
@@ -283,28 +288,30 @@ export default function LabManagementScreen() {
             <ScrollView style={styles.list} nestedScrollEnabled showsVerticalScrollIndicator>
               {sheetMembers.length === 0 ? (
                 <Text style={styles.helper}>
-                  Belum ada {tab === 'PRAKTIKAN' ? 'praktikan' : 'asprak'} di lab ini. Gunakan Insert{' '}
+                  Belum ada kelas dengan {tab === 'PRAKTIKAN' ? 'praktikan' : 'asprak'} di ruang ini. Gunakan Insert{' '}
                   {tab === 'PRAKTIKAN' ? 'Praktikan' : 'Asprak'} untuk menambahkan.
                 </Text>
               ) : (
-                sheetMembers.map((m) => (
-                  <View key={m.id} style={styles.memberRow}>
+                sheetMembers.map((m, i) => {
+                  const kelasNama = `${m.mataKuliah || '(tanpa mata kuliah)'} · ${kelasLabel(m.kelas) || '(tanpa kelas)'}`;
+                  const prev = sheetMembers[i - 1];
+                  const newGroup = !prev || prev.slot !== m.slot;
+                  return (
+                  <View key={m.id}>
+                  {newGroup && <Text style={styles.groupTitle}>{kelasNama}</Text>}
+                  <View style={styles.memberRow}>
                     <View style={styles.flex}>
                       <Text style={styles.memberName} numberOfLines={1}>{m.nama || '(tanpa nama)'}</Text>
-                      <Text style={styles.memberNim} numberOfLines={1}>
-                        {m.nim}
-                        {m.kelas ? ` · ${kelasLabel(m.kelas)}` : ''}
-                        {m.mataKuliah ? ` · ${m.mataKuliah}` : ''}
-                      </Text>
+                      <Text style={styles.memberNim} numberOfLines={1}>{m.nim}</Text>
                     </View>
                     {m.peran === 'PRAKTIKAN' && (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`Pindahkan ${m.nama}`}
+                        accessibilityLabel={`Pindahkan ${m.nama} ke kelas lain`}
                         onPress={() => setMovingMember(m)}
                         style={({ pressed }) => [styles.smallButton, pressed && styles.pressed]}
                       >
-                        <Text style={styles.smallButtonText}>Pindah</Text>
+                        <Text style={styles.smallButtonText}>Pindah kelas</Text>
                       </Pressable>
                     )}
                     <Pressable
@@ -320,7 +327,9 @@ export default function LabManagementScreen() {
                       <Feather name="user-minus" size={18} color={color.danger} />
                     </Pressable>
                   </View>
-                ))
+                  </View>
+                  );
+                })
               )}
             </ScrollView>
           </View>
@@ -373,13 +382,13 @@ export default function LabManagementScreen() {
       {/* Konfirmasi pindah / keluarkan */}
       <ConfirmDialog
         visible={!!action}
-        title={action?.kind === 'move' ? 'Pindahkan praktikan?' : 'Keluarkan dari lab?'}
+        title={action?.kind === 'move' ? 'Pindah ke kelas lain?' : 'Keluarkan dari kelas?'}
         message={
           !action
             ? ''
             : action.kind === 'move'
               ? `${action.member.nama} akan dipindah ke ${action.target.mataKuliah} ${kelasLabel(action.target.kelas)} (${action.target.lab.nama}). Sesi kelas yang belum dibuka ikut disesuaikan.`
-              : `${action.member.nama} dikeluarkan dari lab ini. Akun dan riwayat presensinya tidak dihapus.`
+              : `${action.member.nama} dikeluarkan dari ${action.member.mataKuliah} ${kelasLabel(action.member.kelas)}. Akun dan riwayat presensinya tidak dihapus.`
         }
         confirmLabel={action?.kind === 'move' ? 'Pindahkan' : 'Keluarkan'}
         danger={action?.kind === 'remove'}
@@ -466,6 +475,7 @@ const styles = StyleSheet.create({
     borderBottomColor: color.divider,
   },
   memberName: { fontFamily: font.semibold, fontSize: 14, color: color.ink },
+  groupTitle: { fontFamily: font.bold, fontSize: 13, color: color.purpleInk, marginTop: 12, marginBottom: 4 },
   memberNim: { fontFamily: font.regular, fontSize: 12, color: color.muted },
   smallButton: {
     minHeight: 34,
