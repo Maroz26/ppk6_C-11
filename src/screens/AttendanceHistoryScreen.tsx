@@ -8,6 +8,8 @@ import { DecoratedScreen } from '../components/ui/DecoratedScreen';
 import { PillTone, StatusPill } from '../components/ui/StatusPill';
 import { useApp } from '../context/AppContext';
 import { useMyAttendances } from '../hooks/useAttendanceData';
+import { useMyFines } from '../hooks/useFines';
+import { fineStatusLabel, formatRupiah } from '../services/denda/billingService';
 import { listenPermissionsByPraktikan, PermissionRecord } from '../services/permissionService';
 import { color, font, radius } from '../theme/tokens';
 import { labelHari, toLocalDate } from '../utils/dateId';
@@ -17,7 +19,7 @@ type Status = 'HADIR' | 'IZIN' | 'ALPA' | 'BERLANGSUNG';
 
 const STATUS: Record<Status, { label: string; tone: PillTone }> = {
   HADIR: { label: 'Hadir', tone: 'success' },
-  IZIN: { label: 'Izin', tone: 'warning' },
+  IZIN: { label: 'Tidak hadir (Izin)', tone: 'warning' },
   ALPA: { label: 'Tidak hadir', tone: 'danger' },
   BERLANGSUNG: { label: 'Presensi dibuka', tone: 'info' },
 };
@@ -26,6 +28,7 @@ export default function AttendanceHistoryScreen() {
   const { currentUser, sessions } = useApp();
   const uid = currentUser?.id;
   const { data: attendances, loading, error } = useMyAttendances(uid);
+  const { data: fines } = useMyFines(uid);
   const [permissions, setPermissions] = useState<PermissionRecord[]>([]);
 
   useEffect(() => {
@@ -40,18 +43,19 @@ export default function AttendanceHistoryScreen() {
       .filter((s) => s.enrolledStudents?.includes(uid))
       .map((s) => {
         const attendance = attendances.find((a) => a.sessionId === s.id);
+        const fine = fines.find((f) => f.sessionId === s.id);
         const izin = permissions.some((p) => p.sessionId === s.id && p.status === 'DITERIMA');
         const end = toLocalDate(s.tanggal, s.jamSelesai);
         let status: Status | null = null;
-        if (attendance) status = 'HADIR';
-        else if (izin) status = 'IZIN';
+        if (izin && !attendance) status = 'IZIN';
+        else if (attendance) status = 'HADIR';
         else if (s.status === 'DITUTUP' || (end && end < now && s.status !== 'DIBUKA')) status = 'ALPA';
         else if (s.status === 'DIBUKA') status = 'BERLANGSUNG';
-        return { s, attendance, status };
+        return { s, attendance, fine, status };
       })
       .filter((r): r is typeof r & { status: Status } => r.status !== null)
       .sort((a, b) => `${b.s.tanggal} ${b.s.jamMulai}`.localeCompare(`${a.s.tanggal} ${a.s.jamMulai}`));
-  }, [sessions, uid, attendances, permissions]);
+  }, [sessions, uid, attendances, fines, permissions]);
 
   const counted = rows.filter((r) => r.status !== 'BERLANGSUNG');
   const hadir = counted.filter((r) => r.status === 'HADIR').length;
@@ -81,7 +85,7 @@ export default function AttendanceHistoryScreen() {
       ) : !loading && rows.length === 0 ? (
         <Text style={styles.helper}>Belum ada sesi yang dihitung. Rekap muncul setelah sesi dibuka atau selesai.</Text>
       ) : (
-        rows.map(({ s, attendance, status }) => {
+        rows.map(({ s, attendance, fine, status }) => {
           const d = toLocalDate(s.tanggal, s.jamMulai);
           const st = STATUS[status];
           return (
@@ -98,10 +102,19 @@ export default function AttendanceHistoryScreen() {
               <Text style={styles.sub}>
                 {d ? labelHari(d) : s.tanggal} · {s.jamMulai} · Kelas {s.kelas} · P{s.pertemuan}
               </Text>
+              {status === 'IZIN' && (
+                <Text style={styles.sub}>Tidak hadir dengan izin · Bebas denda</Text>
+              )}
               {attendance && (
                 <Text style={styles.sub}>
                   Presensi {formatJam(attendance.waktu)}
                   {attendance.jarakMeter != null ? ` · ${Math.round(attendance.jarakMeter)} m dari lab` : ''}
+                  {attendance.terlambat ? ` · Terlambat ${attendance.menitTerlambat ?? 1} mnt` : ''}
+                </Text>
+              )}
+              {fine && (
+                <Text style={styles.sub}>
+                  Denda {formatRupiah(fine.nominal)} · {fineStatusLabel(fine.status)}
                 </Text>
               )}
             </Pressable>

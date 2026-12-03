@@ -13,10 +13,19 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Hills } from '../components/ui/Hills';
 import { OrangePanel } from '../components/ui/OrangePanel';
 import { useApp } from '../context/AppContext';
+import { useAsprakScope } from '../hooks/useAsprakScope';
 import { useMyAttendances, useSessionAttendances } from '../hooks/useAttendanceData';
+import { useMyFines, useSessionFines } from '../hooks/useFines';
 import { useLabs } from '../hooks/useLabs';
 import { useMyReviews, useSessionReviews } from '../hooks/useReviews';
+import { isSessionInAsprakScope } from '../services/asprakService';
 import { fetchRoster, Praktikan } from '../services/attendanceService';
+import {
+  fineStatusLabel,
+  formatRupiah,
+  getLabGraceMinutes,
+} from '../services/denda/billingService';
+import { resolveAttendanceRowState } from '../services/denda/dendaCore';
 import { findLabForSession } from '../services/labService';
 import {
   listenPermissionsByPraktikan,
@@ -25,7 +34,7 @@ import {
 } from '../services/permissionService';
 import { setSessionStatus } from '../services/sessionControlService';
 import { color, font, radius, sessionStatusColor } from '../theme/tokens';
-import { Attendance, Session } from '../types';
+import { Attendance, Fine, Lab, Session } from '../types';
 import { formatJam, formatTanggal } from '../utils/formatTime';
 
 const FIGMA_WIDTH = 402;
@@ -46,7 +55,7 @@ function rowLabel(state: RowState, attendance?: Attendance) {
     case 'HADIR':
       return `Hadir ${attendance ? formatJam(attendance.waktu) : ''}`.trim();
     case 'IZIN':
-      return 'Izin';
+      return 'Tidak hadir (Izin)';
     case 'IZIN_MENUNGGU':
       return 'Izin menunggu';
     case 'ALPA':
@@ -57,10 +66,11 @@ function rowLabel(state: RowState, attendance?: Attendance) {
 }
 
 function stateOf(session: Session, attendance?: Attendance, permission?: PermissionRecord): RowState {
-  if (attendance) return 'HADIR';
-  if (permission?.status === 'DITERIMA') return 'IZIN';
-  if (permission?.status === 'MENUNGGU') return 'IZIN_MENUNGGU';
-  return session.status === 'DITUTUP' ? 'ALPA' : 'BELUM';
+  return resolveAttendanceRowState({
+    sessionStatus: session.status,
+    attendance,
+    permission,
+  });
 }
 
 // ===== Bagian umum =====
@@ -134,9 +144,11 @@ function BigButton({ label, onPress, variant = 'primary', icon }: {
 
 // ===== Asisten =====
 
-function AsistenSection({ session }: { session: Session }) {
+function AsistenSection({ session, lab }: { session: Session; lab?: Lab }) {
   const { currentUser } = useApp();
+  const { labs, assignedLabIds, loading: scopeLoading } = useAsprakScope(currentUser?.id, true);
   const { data: attendances } = useSessionAttendances(session.id);
+  const { data: fines } = useSessionFines(session.id);
   const { data: reviews } = useSessionReviews(session.id);
   const [roster, setRoster] = useState<Praktikan[]>([]);
   const [rosterError, setRosterError] = useState('');
@@ -144,6 +156,8 @@ function AsistenSection({ session }: { session: Session }) {
   const [pending, setPending] = useState<'DIBUKA' | 'DITUTUP' | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+
+  const inScope = isSessionInAsprakScope(session, labs, assignedLabIds);
 
   // Profil praktikan terdaftar diambil ulang saat daftar praktikan sesi berubah.
   const enrolledKey = (session.enrolledStudents ?? []).join(',');
@@ -170,9 +184,10 @@ function AsistenSection({ session }: { session: Session }) {
       roster.map((p) => {
         const attendance = attendances.find((a) => a.praktikanId === p.id);
         const permission = permissions.find((x) => x.praktikanId === p.id);
-        return { p, attendance, state: stateOf(session, attendance, permission) };
+        const fine = fines.find((f) => f.praktikanId === p.id);
+        return { p, attendance, fine, state: stateOf(session, attendance, permission) };
       }),
-    [roster, attendances, permissions, session],
+    [roster, attendances, permissions, fines, session],
   );
 
   const total = (session.enrolledStudents ?? []).length;
@@ -194,7 +209,10 @@ function AsistenSection({ session }: { session: Session }) {
     setBusy(true);
     setActionError('');
     try {
-      await setSessionStatus(session.id, pending, currentUser.id);
+      await setSessionStatus(session.id, pending, currentUser.id, {
+        allowedLabIds: assignedLabIds,
+        labs,
+      });
       setPending(null);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Status sesi gagal diperbarui.');
@@ -203,9 +221,19 @@ function AsistenSection({ session }: { session: Session }) {
     }
   }
 
+  if (!scopeLoading && !inScope) {
+    return (
+      <OrangePanel title="Akses Dibatasi">
+        <Text style={styles.panelText}>
+          Sesi ini berada di laboratorium lain yang bukan tanggung jawabmu. Asprak hanya dapat melihat dan mengontrol sesi pada lab yang ditetapkan oleh Aslab.
+        </Text>
+      </OrangePanel>
+    );
+  }
+
   return (
     <>
-      <OrangePanel title="Presensi">
+      <OrangePanel title="Presensi" right={`Toleransi ${getLabGraceMinutes(lab)} mnt`}>
         <Text style={styles.panelText}>
           {session.status === 'BELUM_DIBUKA'
             ? 'Presensi belum dibuka. Praktikan baru bisa presensi setelah kamu membukanya.'
@@ -226,13 +254,13 @@ function AsistenSection({ session }: { session: Session }) {
           <View style={[styles.progressFill, { width: `${percent}%` }]} />
         </View>
         <Text style={styles.small}>
-          Hadir {hadir} · Izin {izin} · {session.status === 'DITUTUP' ? 'Tidak hadir' : 'Belum hadir'} {Math.max(total - hadir - izin, 0)}
+          Hadir {hadir} · Izin (bebas denda) {izin} · {session.status === 'DITUTUP' ? 'Tidak hadir' : 'Belum hadir'} {Math.max(total - hadir - izin, 0)}
         </Text>
 
         {!!rosterError && <Text style={styles.error}>{rosterError}</Text>}
         {!rosterError && total === 0 && <Text style={styles.helper}>Belum ada praktikan terdaftar di sesi ini.</Text>}
 
-        {rows.map(({ p, attendance, state }) => {
+        {rows.map(({ p, attendance, fine, state }) => {
           const s = ROW_STYLE[state];
           return (
             <View key={p.id} style={styles.person}>
@@ -241,6 +269,8 @@ function AsistenSection({ session }: { session: Session }) {
                 <Text style={styles.personSub}>
                   {p.nim}
                   {attendance?.jarakMeter != null ? ` · ${Math.round(attendance.jarakMeter)} m dari lab` : ''}
+                  {state === 'IZIN' ? ' · Tidak hadir dengan izin (bebas denda)' : ''}
+                  {fine ? ` · Denda ${formatRupiah(fine.nominal)} (${fineStatusLabel(fine.status)})` : ''}
                 </Text>
               </View>
               <View style={[styles.badge, { backgroundColor: s.bg }]}>
@@ -306,6 +336,7 @@ function PraktikanSection({ session }: { session: Session }) {
   const { currentUser } = useApp();
   const uid = currentUser?.id;
   const { data: myAttendances } = useMyAttendances(uid);
+  const { data: myFines } = useMyFines(uid);
   const { data: myReviews } = useMyReviews(uid);
   const [permissions, setPermissions] = useState<PermissionRecord[]>([]);
 
@@ -315,6 +346,7 @@ function PraktikanSection({ session }: { session: Session }) {
   }, [uid]);
 
   const attendance = myAttendances.find((a) => a.sessionId === session.id);
+  const fine: Fine | undefined = myFines.find((f) => f.sessionId === session.id);
   const permission = permissions.find((p) => p.sessionId === session.id);
   const reviewed = myReviews.some((r) => r.sessionId === session.id);
   const state = stateOf(session, attendance, permission);
@@ -323,8 +355,8 @@ function PraktikanSection({ session }: { session: Session }) {
   const text = {
     HADIR: `Kamu sudah presensi pukul ${attendance ? formatJam(attendance.waktu) : '-'}${
       attendance?.jarakMeter != null ? `, ${Math.round(attendance.jarakMeter)} m dari lab` : ''
-    }.`,
-    IZIN: 'Izinmu untuk sesi ini sudah diterima asisten.',
+    }${attendance?.terlambat ? ` (terlambat ${attendance.menitTerlambat ?? 1} menit)` : ''}.`,
+    IZIN: 'Izinmu untuk sesi ini sudah diterima. Kamu tercatat tidak hadir dengan izin dan bebas denda.',
     IZIN_MENUNGGU: 'Pengajuan izinmu sedang menunggu keputusan asisten.',
     BELUM:
       session.status === 'DIBUKA'
@@ -339,6 +371,11 @@ function PraktikanSection({ session }: { session: Session }) {
         <Text style={[styles.badgeText, { color: s.text }]}>{rowLabel(state, attendance)}</Text>
       </View>
       <Text style={styles.panelText}>{text}</Text>
+      {fine && (
+        <Text style={styles.small}>
+          Tagihan denda keterlambatan: {formatRupiah(fine.nominal)} · Status: {fineStatusLabel(fine.status)} (pembayaran denda tidak mengubah status kehadiran).
+        </Text>
+      )}
 
       {state === 'BELUM' && session.status === 'DIBUKA' && (
         <BigButton label="Presensi Sekarang" icon="map-pin" onPress={() => router.push(`/presensi/${session.id}`)} />
@@ -406,7 +443,7 @@ export default function SessionDetailScreen() {
               location={location}
               onEdit={isAsisten ? () => router.push(`/sesi/form?id=${session.id}`) : undefined}
             />
-            {isAsisten ? <AsistenSection session={session} /> : <PraktikanSection session={session} />}
+            {isAsisten ? <AsistenSection session={session} lab={lab} /> : <PraktikanSection session={session} />}
           </View>
         )}
       </ScrollView>

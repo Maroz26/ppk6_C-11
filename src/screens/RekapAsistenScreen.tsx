@@ -9,8 +9,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BackHeader } from '../components/ui/BackHeader';
 import { Hills } from '../components/ui/Hills';
 import { useApp } from '../context/AppContext';
+import { useAsprakScope } from '../hooks/useAsprakScope';
 import { useAllAttendances } from '../hooks/useAttendanceData';
-import { useLabs } from '../hooks/useLabs';
 import { findLabForSession } from '../services/labService';
 import { color, font, radius, sessionStatusColor } from '../theme/tokens';
 import { Session } from '../types';
@@ -60,14 +60,13 @@ function RekapCard({ session, location, hadir, onPress }: {
 
 export default function RekapAsistenScreen() {
   const { sessions, currentUser, role } = useApp();
-  const { labs } = useLabs();
   const isAsisten = role === 'ASISTEN';
+  const uid = currentUser?.id ?? '';
+  const { labs, filterSessions } = useAsprakScope(uid || undefined, isAsisten);
   const { data: attendances, loading, error } = useAllAttendances(isAsisten);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const k = width / FIGMA_WIDTH;
-
-  const uid = currentUser?.id ?? '';
 
   // Jumlah hadir per sesi.
   const hadirBySession = useMemo(() => {
@@ -76,13 +75,13 @@ export default function RekapAsistenScreen() {
     return map;
   }, [attendances]);
 
-  // Sesi milik asisten yang sudah dibuka atau sudah ditutup, terbaru di atas.
+  // Sesi pada lab tanggung jawab Asprak yang sudah dibuka atau sudah ditutup, terbaru di atas.
   const list = useMemo(
     () =>
-      sessions
-        .filter((s) => s.dibuatOleh === uid && s.status !== 'BELUM_DIBUKA')
+      filterSessions(sessions)
+        .filter((s) => s.status !== 'BELUM_DIBUKA')
         .sort((a, b) => `${b.tanggal} ${b.jamMulai}`.localeCompare(`${a.tanggal} ${a.jamMulai}`)),
-    [sessions, uid],
+    [sessions, filterSessions],
   );
 
   const summary = useMemo(() => {

@@ -1,5 +1,5 @@
 // src/screens/JadwalScreen.tsx
-// Halaman Jadwal (redesign, Figma: "jadwal-prak"). Dipakai praktikan dan asisten.
+// Halaman Jadwal (redesign, Figma: "jadwal-prak"). Dipakai praktikan, asisten (Asprak), dan Aslab.
 // - Kalender bulanan; tanggal yang punya praktikum diberi titik.
 // - Di bawahnya daftar praktikum pada tanggal yang dipilih (awalnya hari ini).
 // - Menekan kartu membuka detail sesi.
@@ -13,7 +13,7 @@ import { CalendarMonth } from '../components/ui/CalendarMonth';
 import { Hills } from '../components/ui/Hills';
 import { ScheduleCard } from '../components/ui/ScheduleCard';
 import { useApp } from '../context/AppContext';
-import { useLabs } from '../hooks/useLabs';
+import { useAsprakScope } from '../hooks/useAsprakScope';
 import { useNow } from '../hooks/useNow';
 import { findLabForSession } from '../services/labService';
 import { color, font, radius, RoleTone } from '../theme/tokens';
@@ -22,20 +22,25 @@ import { isSameDay, labelHari, toIsoDate } from '../utils/dateId';
 
 export default function JadwalScreen() {
   const { sessions, sessionsError, currentUser, role } = useApp();
-  const { labs } = useLabs();
+  const isAsprak = role === 'ASISTEN';
+  const isAslab = role === 'ASLAB';
+  // labs selalu daftar lengkap (tidak dibatasi scope); filterSessions hanya aktif untuk Asprak.
+  const { labs, filterSessions } = useAsprakScope(currentUser?.id, isAsprak);
   const insets = useSafeAreaInsets();
   const today = useNow(60000);
-  const tone: RoleTone = role === 'ASISTEN' || role === 'ASLAB' ? 'asisten' : 'praktikan';
+  const tone: RoleTone = isAsprak || isAslab ? 'asisten' : 'praktikan';
 
   const [selected, setSelected] = useState(() => new Date());
   const [month, setMonth] = useState(() => new Date());
 
-  // Praktikan: hanya sesi yang ia ikuti. Asisten: semua sesi praktikum.
+  // Praktikan: hanya sesi yang ia ikuti. Asprak: hanya sesi pada lab tanggung jawabnya.
+  // Aslab: semua sesi (untuk pemantauan keberlangsungan laboratorium).
   const visible = useMemo(() => {
-    if (tone === 'asisten') return sessions;
+    if (isAsprak) return filterSessions(sessions);
+    if (isAslab) return sessions;
     const uid = currentUser?.id ?? '';
     return sessions.filter((s) => s.enrolledStudents?.includes(uid));
-  }, [sessions, tone, currentUser?.id]);
+  }, [sessions, isAsprak, isAslab, filterSessions, currentUser?.id]);
 
   const markedDates = useMemo(() => new Set(visible.map((s) => s.tanggal)), [visible]);
 

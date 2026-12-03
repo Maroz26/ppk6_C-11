@@ -12,7 +12,7 @@ import { BackHeader } from '../components/ui/BackHeader';
 import { Hills } from '../components/ui/Hills';
 import { ScheduleCard } from '../components/ui/ScheduleCard';
 import { useApp } from '../context/AppContext';
-import { useLabs } from '../hooks/useLabs';
+import { useAsprakScope } from '../hooks/useAsprakScope';
 import { useNow } from '../hooks/useNow';
 import { findLabForSession } from '../services/labService';
 import { color, font, radius, shadow } from '../theme/tokens';
@@ -27,17 +27,17 @@ const DECOR_TOP = 470;
 
 export default function KelolaSesiScreen() {
   const { sessions, sessionsError, currentUser, role } = useApp();
-  const { labs } = useLabs();
+  const uid = currentUser?.id ?? '';
+  const { labs, assignedLabs, filterSessions } = useAsprakScope(uid || undefined, role === 'ASISTEN');
   const now = useNow(60000);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const k = width / FIGMA_WIDTH;
   const [filter, setFilter] = useState<Filter>('mine');
 
-  const uid = currentUser?.id ?? '';
-
   const { upcoming, past } = useMemo(() => {
-    const list = filter === 'mine' ? sessions.filter((s) => s.dibuatOleh === uid) : sessions;
+    const scoped = filterSessions(sessions);
+    const list = filter === 'mine' ? scoped.filter((s) => s.dibuatOleh === uid) : scoped;
     const withTime = list.map((s) => ({ s, end: toLocalDate(s.tanggal, s.jamSelesai), start: toLocalDate(s.tanggal, s.jamMulai) }));
     const isPast = (x: (typeof withTime)[number]) => x.s.status === 'DITUTUP' || (x.end ? x.end < now : false);
     return {
@@ -48,7 +48,7 @@ export default function KelolaSesiScreen() {
         .filter(isPast)
         .sort((a, b) => (b.start?.getTime() ?? 0) - (a.start?.getTime() ?? 0)),
     };
-  }, [sessions, filter, uid, now]);
+  }, [sessions, filterSessions, filter, uid, now]);
 
   function locationOf(session: Session) {
     const lab = findLabForSession(session, labs);
@@ -111,7 +111,7 @@ export default function KelolaSesiScreen() {
                 style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}
               >
                 <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {f === 'mine' ? 'Sesi saya' : 'Semua sesi'}
+                  {f === 'mine' ? 'Sesi saya' : 'Semua sesi lab'}
                 </Text>
               </Pressable>
             );
@@ -125,8 +125,14 @@ export default function KelolaSesiScreen() {
           </View>
         ) : empty ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Belum ada sesi</Text>
-            <Text style={styles.emptyText}>Tekan Tambah Sesi untuk membuat jadwal praktikum.</Text>
+            <Text style={styles.emptyTitle}>
+              {assignedLabs.length === 0 ? 'Belum ada lab ditugaskan' : 'Belum ada sesi'}
+            </Text>
+            <Text style={styles.emptyText}>
+              {assignedLabs.length === 0
+                ? 'Hanya sesi pada lab tanggung jawabmu yang tampil di sini. Hubungi Aslab untuk penugasan lab.'
+                : 'Tekan Tambah Sesi untuk membuat jadwal praktikum pada lab tanggung jawabmu.'}
+            </Text>
           </View>
         ) : (
           <>

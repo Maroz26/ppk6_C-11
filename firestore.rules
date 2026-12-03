@@ -16,13 +16,13 @@ service cloud.firestore {
       return signedIn() && myRole() == 'ASISTEN';
     }
 
+    function isPraktikan() {
+      return signedIn() && myRole() == 'PRAKTIKAN';
+    }
+
     // Sprint 4: Aslab (asisten laboratorium) mengelola lab dan keanggotaan lab.
     function isAslab() {
       return signedIn() && myRole() == 'ASLAB';
-    }
-
-    function isPraktikan() {
-      return signedIn() && myRole() == 'PRAKTIKAN';
     }
 
     // Sprint 4: peran pengelola (Asisten lama + Asprak/Aslab baru). Hanya dipakai di aturan
@@ -47,7 +47,7 @@ service cloud.firestore {
 
     // Sesi praktikum: dikelola asisten, praktikan hanya melihat sesi yang ia ikuti.
     match /sessions/{sessionId} {
-      allow read: if isAsisten() || isAslab()
+      allow read: if isAsisten()
         || (signedIn() && request.auth.uid in resource.data.enrolledStudents);
       allow create: if isAsisten()
         && request.resource.data.dibuatOleh == request.auth.uid;
@@ -88,8 +88,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Laboratorium (Sprint 3): lokasi & radius acuan presensi dan peta.
-    // Dibaca semua pengguna yang login, dikelola asisten.
+    // Laboratorium (Sprint 3-4): lokasi, radius presensi, mata kuliah & toleransi
+    // keterlambatan. Dibaca semua pengguna yang login, dikelola Aslab.
     function validLab(d) {
       return d.nama is string && d.nama.size() > 0
         && d.gedung is string
@@ -97,10 +97,10 @@ service cloud.firestore {
         && d.latitude is number && d.latitude >= -90 && d.latitude <= 90
         && d.longitude is number && d.longitude >= -180 && d.longitude <= 180
         && d.radius is number && d.radius >= 10 && d.radius <= 500
+        && d.diperbaruiOleh == request.auth.uid
         && d.get('mataKuliah', '') is string
         && d.get('toleransiMenit', 0) is number
-        && d.get('toleransiMenit', 0) >= 0 && d.get('toleransiMenit', 0) <= 120
-        && d.diperbaruiOleh == request.auth.uid;
+        && d.get('toleransiMenit', 0) >= 0 && d.get('toleransiMenit', 0) <= 120;
     }
 
     match /labs/{labId} {
@@ -111,7 +111,7 @@ service cloud.firestore {
 
     // Keanggotaan lab (Sprint 4): praktikan & asprak per lab, id dokumen {labId}_{uid}.
     // Ditulis hanya oleh Aslab. Setiap orang boleh membaca keanggotaannya sendiri
-    // (dipakai Asprak untuk tahu lab yang jadi tanggung jawabnya); Aslab dan Asisten membaca semua.
+    // (dipakai Asprak untuk tahu lab yang jadi tanggung jawabnya); staf membaca semua.
     function validMember(d) {
       return d.labId is string && d.uid is string
         && d.peran in ['PRAKTIKAN', 'ASPRAK']
@@ -120,20 +120,12 @@ service cloud.firestore {
     }
 
     match /labMembers/{memberId} {
-      allow read: if isAslab() || isAsisten()
+      allow read: if isStaff()
         || (signedIn() && resource.data.uid == request.auth.uid);
       allow create, update: if isAslab()
         && validMember(request.resource.data)
         && memberId == request.resource.data.labId + '_' + request.resource.data.uid;
       allow delete: if isAslab();
-    }
-
-    // Tagihan denda (Programmer 2 & 3). Aturan lengkapnya mereka yang menulis;
-    // blok ini hanya memastikan Aslab dapat membaca untuk dashboard.
-    // Gabungkan dengan aturan denda dari branch mereka saat merge.
-    match /fines/{fineId} {
-      allow read: if isAslab()
-        || (signedIn() && resource.data.get('praktikanId', '') == request.auth.uid);
     }
 
     // Jadwal lab publik (Sprint 3): salinan sesi tanpa daftar peserta, untuk peta.
@@ -180,7 +172,12 @@ service cloud.firestore {
     }
 
     match /fines/{fineId} {
-      allow read: if isStaff()
+      allow get: if isStaff()
+        || (signedIn() && (
+          fineId.matches('.*_' + request.auth.uid)
+          || (resource != null && resource.data.praktikanId == request.auth.uid)
+        ));
+      allow list: if isStaff()
         || (signedIn() && resource.data.praktikanId == request.auth.uid);
       allow create: if (isStaff() || (isPraktikan() && request.resource.data.praktikanId == request.auth.uid))
         && validNewFine(fineId, request.resource.data);

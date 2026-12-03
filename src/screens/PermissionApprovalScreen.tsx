@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { DecoratedScreen } from '../components/ui/DecoratedScreen';
 import { StatusPill } from '../components/ui/StatusPill';
 import { useApp } from '../context/AppContext';
+import { useAsprakScope } from '../hooks/useAsprakScope';
 import { decidePermission, listenPermissionsForAssistant, PermissionRecord } from '../services/permissionService';
 import { color, font, radius } from '../theme/tokens';
 import { labelHari, toLocalDate } from '../utils/dateId';
@@ -18,12 +19,19 @@ type Pending = { permission: PermissionRecord; status: 'DITERIMA' | 'DITOLAK' };
 
 export default function PermissionApprovalScreen() {
   const { currentUser, sessions, role } = useApp();
+  const { filterSessions } = useAsprakScope(currentUser?.id, role === 'ASISTEN');
   const [requests, setRequests] = useState<PermissionRecord[]>([]);
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState<Tab>('MENUNGGU');
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const scopedSessionIds = useMemo(
+    () => new Set(filterSessions(sessions).map((s) => s.id)),
+    [filterSessions, sessions],
+  );
+  const scopedKey = useMemo(() => Array.from(scopedSessionIds).sort().join(','), [scopedSessionIds]);
 
   const uid = currentUser?.id;
   useEffect(() => {
@@ -36,8 +44,10 @@ export default function PermissionApprovalScreen() {
         setLoadError('');
       },
       () => setLoadError('Pengajuan izin gagal dimuat.'),
+      scopedSessionIds,
     );
-  }, [uid, sessions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, scopedKey]);
 
   const waiting = useMemo(() => requests.filter((r) => r.status === 'MENUNGGU'), [requests]);
   const decided = useMemo(() => requests.filter((r) => r.status !== 'MENUNGGU'), [requests]);
@@ -171,7 +181,13 @@ export default function PermissionApprovalScreen() {
       <ConfirmDialog
         visible={!!pending}
         title={pending?.status === 'DITERIMA' ? 'Terima izin?' : 'Tolak izin?'}
-        message={pending ? `${pending.permission.nama} (${pending.permission.nim}). Keputusan tidak dapat diubah setelah disimpan.` : ''}
+        message={
+          pending
+            ? pending.status === 'DITERIMA'
+              ? `${pending.permission.nama} (${pending.permission.nim}). Praktikan akan tercatat tidak hadir dengan izin dan bebas denda (tidak menjadi hadir).`
+              : `${pending.permission.nama} (${pending.permission.nim}). Keputusan tidak dapat diubah setelah disimpan.`
+            : ''
+        }
         confirmLabel={pending?.status === 'DITERIMA' ? 'Terima' : 'Tolak'}
         danger={pending?.status === 'DITOLAK'}
         busy={busy}

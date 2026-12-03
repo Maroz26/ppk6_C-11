@@ -5,14 +5,20 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   runTransaction,
   where,
 } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
-import { Attendance, AttendanceResult, COLLECTIONS, Lab, Session, User } from '../types';
+import { Attendance, AttendanceResult, COLLECTIONS, Fine, Lab, Session, User } from '../types';
 import { Coordinate, distanceMeters, isWithinRadius } from '../utils/geo';
+import {
+  buildFinePayload,
+  calculateLateness,
+  fineDocId,
+} from './denda/billingService';
 import { isLabUsable } from './labService';
 
 export type Praktikan = { id: string; nama: string; nim: string };
@@ -30,12 +36,23 @@ function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-// Kesalahan aturan presensi yang sudah punya pesan sendiri di AttendanceAction.
+// Kesalahan aturan presensi yang sudah punya pesan sendiri di PresensiScreen.
 class AttendanceRuleError extends Error {
-  constructor(public reason: 'SESI_BELUM_DIBUKA' | 'SESI_DITUTUP' | 'SUDAH_PRESENSI') {
+  constructor(public reason: 'SESI_BELUM_DIBUKA' | 'SESI_DITUTUP' | 'SUDAH_PRESENSI' | 'SUDAH_IZIN') {
     super(reason);
   }
 }
+
+async function hasApprovedPermission(sessionId: string, praktikanId: string): Promise<boolean> {
+  const snapshot = await getDocs(
+    query(collection(db, COLLECTIONS.permissions), where('praktikanId', '==', praktikanId)),
+  );
+  return snapshot.docs.some((d) => {
+    const data = d.data() as { sessionId?: string; status?: string };
+    return data.sessionId === sessionId && data.status === 'DITERIMA';
+  });
+}
+
 export async function submitAttendance(
   session: Session,
   user: Praktikan,
@@ -54,35 +71,84 @@ export async function submitAttendance(
     return { ok: false, reason: 'LUAR_RADIUS' };
   }
 
+  // Izin yang sudah diterima Asprak menjaga status tetap "tidak hadir dengan izin"
+  // dan bebas denda, tanpa mengubah status kehadiran menjadi hadir.
+  if (await hasApprovedPermission(session.id, user.id)) {
+    return { ok: false, reason: 'SUDAH_IZIN' };
+  }
+
   const id = attendanceId(session.id, user.id);
-  const record: Attendance = {
-    id,
-    sessionId: session.id,
-    praktikanId: user.id,
-    nama: user.nama,
-    nim: user.nim,
-    waktu: new Date().toISOString(),
-    catatan,
-    jarakMeter: Math.round(jarak),
-  };
+  const fineId = fineDocId(session.id, user.id);
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
 
   try {
-   // Status sesi dan presensi sebelumnya diperiksa di server dalam satu transaksi,
-    // jadi presensi ganda tetap tertolak walaupun tombol ditekan dua kali.
+    // Semua bacaan (sesi, presensi, denda, lab terbaru) dilakukan di dalam satu
+    // transaksi agar status sesi, presensi ganda, keterlambatan, dan tagihan denda
+    // konsisten secara atomik.
+    let savedRecord: Attendance | null = null;
+    let savedFine: Fine | null = null;
+
     await runTransaction(db, async (transaction) => {
-      const sessionSnap = await transaction.get(doc(db, COLLECTIONS.sessions, session.id));
-      const status = sessionSnap.exists() ? (sessionSnap.data() as Session).status : 'DITUTUP';
+      const sessionRef = doc(db, COLLECTIONS.sessions, session.id);
+      const attendanceRef = doc(db, COLLECTIONS.attendances, id);
+      const fineRef = doc(db, COLLECTIONS.fines, fineId);
+
+      const sessionSnap = await transaction.get(sessionRef);
+      const liveSession = sessionSnap.exists()
+        ? ({ ...session, ...(sessionSnap.data() as Partial<Session>) } as Session)
+        : null;
+      const status = liveSession?.status ?? 'DITUTUP';
       if (status === 'BELUM_DIBUKA') throw new AttendanceRuleError('SESI_BELUM_DIBUKA');
       if (status === 'DITUTUP') throw new AttendanceRuleError('SESI_DITUTUP');
 
-      const attendanceRef = doc(db, COLLECTIONS.attendances, id);
-      const existing = await transaction.get(attendanceRef);
-      if (existing.exists()) throw new AttendanceRuleError('SUDAH_PRESENSI');
+      const existingAttendance = await transaction.get(attendanceRef);
+      if (existingAttendance.exists()) throw new AttendanceRuleError('SUDAH_PRESENSI');
 
-      const { id: _id, ...data } = record;
-      transaction.set(attendanceRef, data);
+      const existingFine = await transaction.get(fineRef);
+      const targetLabId = liveSession?.labId || lab.id;
+      const labSnap = targetLabId
+        ? await transaction.get(doc(db, COLLECTIONS.labs, targetLabId))
+        : null;
+      const freshLab: Lab = labSnap && labSnap.exists()
+        ? ({ ...lab, ...(labSnap.data() as Partial<Lab>), id: labSnap.id } as Lab)
+        : lab;
+
+      const lateness = calculateLateness({
+        tanggal: liveSession?.tanggal ?? session.tanggal,
+        jamMulai: liveSession?.jamMulai ?? session.jamMulai,
+        lab: freshLab,
+        checkInTime: nowDate,
+      });
+
+      const recordData: Omit<Attendance, 'id'> = {
+        sessionId: session.id,
+        praktikanId: user.id,
+        nama: user.nama,
+        nim: user.nim,
+        waktu: nowIso,
+        catatan,
+        jarakMeter: Math.round(jarak),
+        terlambat: lateness.isLate,
+        menitTerlambat: lateness.menitTerlambat,
+      };
+      transaction.set(attendanceRef, recordData);
+      savedRecord = { id, ...recordData };
+
+      if (lateness.isLate && !existingFine.exists()) {
+        const fineBuilt = buildFinePayload({
+          session: liveSession ?? session,
+          user,
+          attendanceId: id,
+          menitTerlambat: lateness.menitTerlambat,
+          createdAtIso: nowIso,
+        });
+        transaction.set(fineRef, fineBuilt.data);
+        savedFine = { id: fineBuilt.id, ...fineBuilt.data };
+      }
     });
-    return { ok: true, record };
+
+    return { ok: true, record: savedRecord!, fine: savedFine };
   } catch (error) {
     if (error instanceof AttendanceRuleError) return { ok: false, reason: error.reason };
     throw error;
