@@ -15,7 +15,7 @@ export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktik
   onMascot?: () => void;
   tone?: RoleTone;
   mascotPlus?: boolean;
-  mascotLabel?: string; // label aksesibilitas tombol maskot;
+  mascotLabel?: string; // label pembaca layar untuk tombol maskot (praktikan: "Presensi")
 }) {
   const insets = useSafeAreaInsets();
   const theme = roleTheme[tone];
@@ -46,7 +46,7 @@ export function BottomNav({ active, onHome, onProfile, onMascot, tone = 'praktik
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={mascotPlus ? (mascotLabel ?? 'Tambah sesi') : 'Maskot ASSIST'}
+        accessibilityLabel={mascotLabel ?? (mascotPlus ? 'Tambah sesi' : 'Maskot ASSIST')}
         onPress={onMascot}
         disabled={!onMascot}
         style={({ pressed }) => [styles.mascotWrap, pressed && styles.pressed]}

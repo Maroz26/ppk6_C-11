@@ -46,8 +46,9 @@ service cloud.firestore {
     }
 
     // Sesi praktikum: dikelola asisten, praktikan hanya melihat sesi yang ia ikuti.
+    // Aslab membaca semua sesi untuk dashboard keberlangsungan lab.
     match /sessions/{sessionId} {
-      allow read: if isAsisten()
+      allow read: if isAsisten() || isAslab()
         || (signedIn() && request.auth.uid in resource.data.enrolledStudents);
       allow create: if isAsisten()
         && request.resource.data.dibuatOleh == request.auth.uid;

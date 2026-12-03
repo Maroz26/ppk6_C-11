@@ -53,7 +53,8 @@ const ROW_STYLE: Record<RowState, { bg: string; text: string }> = {
 function rowLabel(state: RowState, attendance?: Attendance) {
   switch (state) {
     case 'HADIR':
-      return `Hadir ${attendance ? formatJam(attendance.waktu) : ''}`.trim();
+      // Terlambat tetap dihitung hadir; label hanya menandai keterlambatannya.
+      return `${attendance?.terlambat ? 'Hadir terlambat' : 'Hadir'} ${attendance ? formatJam(attendance.waktu) : ''}`.trim();
     case 'IZIN':
       return 'Tidak hadir (Izin)';
     case 'IZIN_MENUNGGU':
@@ -261,7 +262,8 @@ function AsistenSection({ session, lab }: { session: Session; lab?: Lab }) {
         {!rosterError && total === 0 && <Text style={styles.helper}>Belum ada praktikan terdaftar di sesi ini.</Text>}
 
         {rows.map(({ p, attendance, fine, state }) => {
-          const s = ROW_STYLE[state];
+          // Hadir terlambat memakai warna peringatan agar mudah dibedakan dari hadir tepat waktu.
+          const s = state === 'HADIR' && attendance?.terlambat ? ROW_STYLE.IZIN : ROW_STYLE[state];
           return (
             <View key={p.id} style={styles.person}>
               <View style={styles.flex}>
@@ -269,6 +271,7 @@ function AsistenSection({ session, lab }: { session: Session; lab?: Lab }) {
                 <Text style={styles.personSub}>
                   {p.nim}
                   {attendance?.jarakMeter != null ? ` · ${Math.round(attendance.jarakMeter)} m dari lab` : ''}
+                  {attendance?.terlambat ? ` · Terlambat ${attendance.menitTerlambat ?? 1} menit` : ''}
                   {state === 'IZIN' ? ' · Tidak hadir dengan izin (bebas denda)' : ''}
                   {fine ? ` · Denda ${formatRupiah(fine.nominal)} (${fineStatusLabel(fine.status)})` : ''}
                 </Text>
