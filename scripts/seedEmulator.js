@@ -156,7 +156,7 @@ async function main() {
     diperbaruiPada: nowIso,
   });
 
-  await setDoc('labMembers', `lab-a_${asprak1Uid}`, {
+  await setDoc('labMembers', `lab-a_pemrograman-web--a_${asprak1Uid}`, {
     labId: 'lab-a',
     uid: asprak1Uid,
     peran: 'ASPRAK',
@@ -165,10 +165,11 @@ async function main() {
     email: 'asprak1@assist.test',
     kelas: 'A',
     mataKuliah: 'Pemrograman Web',
+    slot: 'pemrograman-web--a',
     ditambahkanOleh: 'aslab-seed',
     ditambahkanPada: nowIso,
   });
-  await setDoc('labMembers', `lab-a_${praktikanUid}`, {
+  await setDoc('labMembers', `lab-a_pemrograman-web--a_${praktikanUid}`, {
     labId: 'lab-a',
     uid: praktikanUid,
     peran: 'PRAKTIKAN',
@@ -177,10 +178,11 @@ async function main() {
     email: 'praktikan1@assist.test',
     kelas: 'A',
     mataKuliah: 'Pemrograman Web',
+    slot: 'pemrograman-web--a',
     ditambahkanOleh: 'aslab-seed',
     ditambahkanPada: nowIso,
   });
-  await setDoc('labMembers', `lab-b_${asprak2Uid}`, {
+  await setDoc('labMembers', `lab-b_basis-data--a_${asprak2Uid}`, {
     labId: 'lab-b',
     uid: asprak2Uid,
     peran: 'ASPRAK',
@@ -189,6 +191,7 @@ async function main() {
     email: 'asprak2@assist.test',
     kelas: 'A',
     mataKuliah: 'Basis Data',
+    slot: 'basis-data--a',
     ditambahkanOleh: 'aslab-seed',
     ditambahkanPada: nowIso,
   });

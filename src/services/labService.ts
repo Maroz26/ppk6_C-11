@@ -17,7 +17,7 @@ import {
 import { db } from '../config/firebase';
 import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
 import { isValidCoordinate } from '../utils/geo';
-import { findKelasConflict, kelasLabel, normalizeKelas } from '../utils/kelas';
+import { findKelasConflict, kelasLabel, kelasSlot, normalizeKelas } from '../utils/kelas';
 
 export type Unsubscribe = () => void;
 
@@ -210,8 +210,10 @@ export async function deleteLab(labId: string): Promise<void> {
 
 const PERAN: LabMemberRole[] = ['PRAKTIKAN', 'ASPRAK'];
 
-export function memberDocId(labId: string, uid: string) {
-  return `${labId}_${uid}`;
+// Id keanggotaan: {labId}_{slot}_{uid}. Slot = kelasSlot(mataKuliah, kelas).
+// Harus sama dengan aturan /labMembers di firestore.rules.
+export function memberDocId(labId: string, slot: string, uid: string) {
+  return `${labId}_${slot}_${uid}`;
 }
 
 function toMember(snapshot: { id: string; data: () => unknown }): LabMember {
@@ -226,6 +228,8 @@ function toMember(snapshot: { id: string; data: () => unknown }): LabMember {
     email: asText(d.email),
     kelas: normalizeKelas(d.kelas),
     mataKuliah: asText(d.mataKuliah),
+    // Data lama belum punya slot -> dihitung dari mata kuliah + kelas.
+    slot: asText(d.slot) || kelasSlot(d.mataKuliah, d.kelas),
     ditambahkanOleh: asText(d.ditambahkanOleh),
     ditambahkanPada: asText(d.ditambahkanPada),
   };
@@ -274,9 +278,17 @@ export async function moveMember(
   if (member.peran !== 'PRAKTIKAN') throw new Error('Hanya praktikan yang dapat dipindahkan.');
   if (member.labId === targetLab.id) throw new Error('Praktikan sudah berada di lab tersebut.');
 
-  const targetRef = doc(db, COLLECTIONS.labMembers, memberDocId(targetLab.id, member.uid));
+  // Mata kuliah tetap milik praktikan; kelas mengikuti kelas bawaan lab tujuan bila ada.
+  const mataKuliah = member.mataKuliah || targetLab.mataKuliah;
+  const kelas = targetLab.kelas || member.kelas;
+  const slot = kelasSlot(mataKuliah, kelas);
+  if (!slot) throw new Error('Mata kuliah dan kelas praktikan harus terisi sebelum dipindahkan.');
+
+  const targetRef = doc(db, COLLECTIONS.labMembers, memberDocId(targetLab.id, slot, member.uid));
   const exists = await getDoc(targetRef);
-  if (exists.exists()) throw new Error(`${member.nama} sudah terdaftar di ${targetLab.nama}.`);
+  if (exists.exists()) {
+    throw new Error(`${member.nama} sudah terdaftar di ${targetLab.nama} (${mataKuliah}, ${kelasLabel(kelas)}).`);
+  }
 
   const batch = writeBatch(db);
   batch.delete(doc(db, COLLECTIONS.labMembers, member.id));
@@ -287,8 +299,9 @@ export async function moveMember(
     nama: member.nama,
     nim: member.nim,
     email: member.email,
-    kelas: member.kelas || targetLab.kelas || '',
-    mataKuliah: targetLab.mataKuliah || member.mataKuliah,
+    kelas: normalizeKelas(kelas),
+    mataKuliah: mataKuliah.trim(),
+    slot,
     ditambahkanOleh: aslabUid,
     ditambahkanPada: new Date().toISOString(),
   });

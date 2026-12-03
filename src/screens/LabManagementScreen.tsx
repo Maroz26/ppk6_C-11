@@ -16,7 +16,7 @@ import { useLabs } from '../hooks/useLabs';
 import { deleteLab, isLabUsable, labErrorMessage, moveMember, removeMember } from '../services/labService';
 import { color, font, radius, shadow } from '../theme/tokens';
 import { Lab, LabMember, LabMemberRole } from '../types';
-import { kelasLabel } from '../utils/kelas';
+import { kelasLabel, kelasSlot } from '../utils/kelas';
 
 type MemberAction =
   | { kind: 'move'; member: LabMember; target: Lab }
@@ -331,7 +331,14 @@ export default function LabManagementScreen() {
             </Text>
             <ScrollView style={styles.list} nestedScrollEnabled showsVerticalScrollIndicator>
               {labs.filter((l) => l.id !== sheetLab.id).map((lab) => {
-                const already = members.some((m) => m.id === `${lab.id}_${movingMember.uid}`);
+                // Sama dengan perhitungan slot di moveMember (labService).
+                const targetSlot = kelasSlot(
+                  movingMember.mataKuliah || lab.mataKuliah,
+                  lab.kelas || movingMember.kelas,
+                );
+                const already = members.some(
+                  (m) => m.uid === movingMember.uid && m.labId === lab.id && m.slot === targetSlot,
+                );
                 return (
                   <Pressable
                     key={lab.id}

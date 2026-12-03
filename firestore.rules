@@ -111,7 +111,7 @@ service cloud.firestore {
       allow delete: if isAslab();
     }
 
-    // Keanggotaan lab (Sprint 4): praktikan & asprak per lab, id dokumen {labId}_{uid}.
+    // Keanggotaan lab (Sprint 4): praktikan & asprak per kelas, id dokumen {labId}_{slot}_{uid}.
     // Ditulis hanya oleh Aslab. Setiap orang boleh membaca keanggotaannya sendiri
     // (dipakai Asprak untuk tahu lab yang jadi tanggung jawabnya); staf membaca semua.
     function validMember(d) {
@@ -120,6 +120,8 @@ service cloud.firestore {
         && d.nama is string && d.nim is string
         && d.get('email', '') is string
         && d.get('kelas', '') is string
+        // slot = kelasSlot(mataKuliah, kelas), mis. "pemrograman-web--a" (src/utils/kelas.ts)
+        && d.slot is string && d.slot.matches('^[a-z0-9-]+--[a-z0-9-]+$')
         && d.ditambahkanOleh == request.auth.uid;
     }
 
@@ -128,7 +130,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.uid == request.auth.uid);
       allow create, update: if isAslab()
         && validMember(request.resource.data)
-        && memberId == request.resource.data.labId + '_' + request.resource.data.uid;
+        && memberId == request.resource.data.labId + '_' + request.resource.data.slot + '_' + request.resource.data.uid;
       allow delete: if isAslab();
     }
 

@@ -147,6 +147,9 @@ export type LabMember = {
   email: string;
   kelas: string;           // kelas anggota, mis. "A" (Kelas A..D), boleh kosong pada data lama
   mataKuliah: string;
+  // Slot kelas = kelasSlot(mataKuliah, kelas), mis. "pemrograman-web--a".
+  // Id dokumen = {labId}_{slot}_{uid}, jadi satu orang bisa punya banyak kelas di satu lab.
+  slot: string;
   ditambahkanOleh: string;
   ditambahkanPada: string;
 };

@@ -63,3 +63,22 @@ export function kelasChoices(items: { kelas?: string }[] = []): string[] {
   );
   return [...KELAS_OPTIONS, ...extras];
 }
+
+// ===== Slot kelas (Sprint 4 perbaikan) =====
+// Satu "kelas praktikum" = pasangan (mata kuliah, kelas). Seseorang boleh terdaftar di
+// beberapa kelas pada ruang (lab) yang sama, jadi id keanggotaan memakai slot ini.
+// Contoh: ("Pemrograman Web", "Kelas A") -> "pemrograman-web--a".
+export function slugText(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function kelasSlot(mataKuliah: unknown, kelas: unknown): string {
+  const mk = slugText(mataKuliah);
+  const kl = slugText(normalizeKelas(kelas));
+  if (!mk || !kl) return '';
+  return `${mk}--${kl}`;
+}

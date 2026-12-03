@@ -28,6 +28,7 @@ import {
   kelasChoices,
   kelasKey,
   kelasLabel,
+  kelasSlot,
   mataKuliahKey,
   normalizeKelas,
 } from '../utils/kelas';
@@ -287,10 +288,15 @@ export function checkMemberDrafts(
     return undefined;
   };
 
+  // Mata kuliah & kelas efektif sebuah baris: isi file, atau bawaan lab bila kosong.
+  const slotOf = (d: MemberDraft, l?: Lab) =>
+    kelasSlot(d.mataKuliah.trim() || l?.mataKuliah || '', normalizeKelas(d.kelas) || l?.kelas || '');
+
+  // Keanggotaan unik per (orang, lab, mata kuliah, kelas), bukan lagi per (orang, lab).
   const existingPairs = new Set(
     ctx.members
       .filter((m) => m.peran === peran)
-      .map((m) => `${m.uid}::${m.labId}`),
+      .map((m) => `${m.uid}::${m.labId}::${m.slot}`),
   );
 
   const seenPairs = new Map<string, number>();
@@ -298,8 +304,9 @@ export function checkMemberDrafts(
     if (d.decision === 'DENY') return;
     const u = resolveUser(d);
     const l = resolveLab(d);
-    if (u && l) {
-      const pair = `${u.uid}::${l.id}`;
+    const slot = slotOf(d, l);
+    if (u && l && slot) {
+      const pair = `${u.uid}::${l.id}::${slot}`;
       seenPairs.set(pair, (seenPairs.get(pair) ?? 0) + 1);
     }
   });
@@ -345,9 +352,11 @@ export function checkMemberDrafts(
     else if (!lab && labKey) errors.push(`Lokasi "${d.namaLokasi}" tidak ditemukan.`);
     else if (!lab) errors.push(`${kelasLabel(d.kelas)} pada ${d.mataKuliah.trim()} belum terdaftar di lab mana pun.`);
 
-    if (user && lab) {
-      const pair = `${user.uid}::${lab.id}`;
-      if (existingPairs.has(pair)) errors.push(`Sudah terdaftar di ${lab.nama}.`);
+    const slot = slotOf(d, lab);
+    if (lab && !slot) errors.push('Mata kuliah dan kelas wajib diisi (atau atur bawaan di data lab).');
+    if (user && lab && slot) {
+      const pair = `${user.uid}::${lab.id}::${slot}`;
+      if (existingPairs.has(pair)) errors.push(`Sudah terdaftar di ${lab.nama} untuk kelas ini.`);
       if ((seenPairs.get(pair) ?? 0) > 1) errors.push('Baris duplikat pada daftar.');
     }
 
@@ -509,7 +518,11 @@ export async function saveMemberDrafts(
   valid.forEach((d) => {
     const info = checks[d.key];
     if (!info?.user || !info?.lab) return;
-    const ref = doc(db, COLLECTIONS.labMembers, memberDocId(info.lab.id, info.user.uid));
+    const kelas = normalizeKelas(d.kelas) || info.lab.kelas || '';
+    const mataKuliah = d.mataKuliah.trim() || info.lab.mataKuliah || '';
+    const slot = kelasSlot(mataKuliah, kelas);
+    if (!slot) return;
+    const ref = doc(db, COLLECTIONS.labMembers, memberDocId(info.lab.id, slot, info.user.uid));
     batch.set(ref, {
       labId: info.lab.id,
       uid: info.user.uid,
@@ -517,8 +530,9 @@ export async function saveMemberDrafts(
       nim: info.user.nim || d.nim.trim(),
       nama: info.user.nama || d.nama.trim(),
       peran,
-      kelas: normalizeKelas(d.kelas) || info.lab.kelas || '',
-      mataKuliah: d.mataKuliah.trim() || info.lab.mataKuliah || '',
+      kelas,
+      mataKuliah,
+      slot,
       ditambahkanOleh: actorUid,
       ditambahkanPada: now,
     });

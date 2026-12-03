@@ -9,7 +9,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
 import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
-import { normalizeKelas } from '../utils/kelas';
+import { kelasSlot, normalizeKelas } from '../utils/kelas';
 import {
   filterSessionsForAsprak,
   isSessionInLabs,
@@ -35,6 +35,7 @@ function toMember(id: string, raw: unknown): LabMember {
     email: asText(d.email),
     kelas: normalizeKelas(d.kelas),
     mataKuliah: asText(d.mataKuliah),
+    slot: asText(d.slot) || kelasSlot(d.mataKuliah, d.kelas),
     ditambahkanOleh: asText(d.ditambahkanOleh),
     ditambahkanPada: asText(d.ditambahkanPada),
   };
