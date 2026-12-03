@@ -11,6 +11,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { DecoratedScreen } from '../components/ui/DecoratedScreen';
 import { StatusPill } from '../components/ui/StatusPill';
 import { useApp } from '../context/AppContext';
+import { LAB_PRESETS, LabPreset } from '../data/labPresets';
 import { useLabMembers } from '../hooks/useLabMembers';
 import { useLabs } from '../hooks/useLabs';
 import {
@@ -28,6 +29,7 @@ import {
   MemberDraft,
   pickAndParse,
   readyKeys,
+  savedKelas,
   saveLabDrafts,
   saveMemberDrafts,
   shareExport,
@@ -35,21 +37,22 @@ import {
   TemplateFormat,
 } from '../services/bulkInsertService';
 import { labErrorMessage } from '../services/labService';
+import { kelasChoices, kelasKey, kelasLabel, normalizeKelas } from '../utils/kelas';
 import { color, font, radius as r, shadow } from '../theme/tokens';
 import { LabMemberRole } from '../types';
 
 const FALLBACK_MODES: Record<BulkMode, { label: string; hint: string }> = {
   lab: {
     label: 'Lab',
-    hint: 'Isi data laboratorium praktikum lalu unggah atau tambah manual.',
+    hint: 'Isi data lab (Lab A, Lab AP, Lab B, Lab C, Lab D). Mata kuliah dan kelas (A, B, C, D) opsional.',
   },
   praktikan: {
     label: 'Praktikan',
-    hint: 'Hubungkan akun praktikan ke laboratorium menggunakan NIM dan nama lab.',
+    hint: 'Hubungkan akun praktikan ke lab (Lab A, Lab AP, Lab B, Lab C, Lab D) dengan email, NIM, nama lokasi, dan kelas (A, B, C, D).',
   },
   asprak: {
     label: 'Asprak',
-    hint: 'Hubungkan akun asisten praktikum ke laboratorium menggunakan NIM dan nama lab.',
+    hint: 'Hubungkan akun asprak ke lab (Lab A, Lab AP, Lab B, Lab C, Lab D) dengan email, NIM, nama lokasi, dan kelas (A, B, C, D).',
   },
 };
 
@@ -91,6 +94,11 @@ export default function BulkInsertScreen() {
   const isAslab = role === 'ASLAB';
   const { labs = [] } = useLabs() ?? {};
   const { members = [] } = useLabMembers(isAslab) ?? {};
+  // Pilihan kelas: A-D + kelas lain yang sudah tersimpan di keanggotaan.
+  const kelasSaran = useMemo(
+    () => (typeof savedKelas === 'function' ? savedKelas(members) : kelasChoices(members)),
+    [members],
+  );
 
   const [mode, setMode] = useState<BulkMode>(parseMode(params?.mode));
   const modes = BULK_MODES ?? FALLBACK_MODES;
@@ -338,7 +346,7 @@ export default function BulkInsertScreen() {
         <Text style={styles.subTitle}>Ekspor data tersimpan ({exportCount} baris)</Text>
         <Text style={styles.muted}>
           {isMember
-            ? 'Berisi semua akun terdaftar. Kolom nama_lab kosong untuk yang belum masuk lab: isi lalu unggah kembali.'
+            ? 'Berisi semua akun terdaftar. Kolom nama_lokasi kosong untuk yang belum masuk lab: isi lalu unggah kembali.'
             : 'Diambil langsung dari Firestore dengan kolom yang sama seperti template.'}
         </Text>
         <View style={styles.row}>
@@ -414,6 +422,7 @@ export default function BulkInsertScreen() {
                       draft={d}
                       check={memberChecks[d.key]}
                       labNames={labs.map((l) => l.nama)}
+                      kelasNames={kelasSaran}
                       onPatch={(patch) => patchMember(d.key, patch)}
                       onRemove={() => removeRow(d.key)}
                     />
@@ -516,17 +525,47 @@ function LabRow({ index, draft, errors, onPatch, onRemove }: {
   onRemove: () => void;
 }) {
   const blank = (v: string) => v.trim() === '';
+  const selectedLabKey = draft.nama.trim().toLowerCase();
+
+  function applyPreset(preset: LabPreset) {
+    const patch: Partial<LabDraft> = {
+      nama: preset.nama,
+      gedung: draft.gedung.trim() ? draft.gedung : preset.gedung,
+      radius: draft.radius.trim() ? draft.radius : String(preset.radius),
+    };
+    if (preset.latitude !== null && preset.longitude !== null) {
+      patch.latitude = String(preset.latitude);
+      patch.longitude = String(preset.longitude);
+    }
+    onPatch(patch);
+  }
+
   return (
     <RowShell
       index={index}
       decision={draft.decision}
       errors={errors}
-      summary={`${draft.nama} · ${draft.mataKuliah}`}
+      summary={`${draft.nama || '(tanpa lokasi)'}${draft.gedung ? ` · ${draft.gedung}` : ''}`}
       onDecision={(decision) => onPatch({ decision })}
       onRemove={onRemove}
     >
-      <MiniField label="Mata kuliah" value={draft.mataKuliah} onChangeText={(v) => onPatch({ mataKuliah: v })} invalid={blank(draft.mataKuliah)} />
-      <MiniField label="Nama lab" value={draft.nama} onChangeText={(v) => onPatch({ nama: v })} invalid={blank(draft.nama)} />
+      <MiniField label="Nama lokasi" value={draft.nama} onChangeText={(v) => onPatch({ nama: v })} placeholder="Lab A" invalid={blank(draft.nama)} />
+      <View style={styles.suggest}>
+        {LAB_PRESETS.map((preset) => {
+          const active = selectedLabKey === preset.nama.trim().toLowerCase();
+          return (
+            <Pressable
+              key={preset.nama}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => applyPreset(preset)}
+              style={[styles.suggestChip, active && styles.suggestChipActive]}
+            >
+              <Text style={[styles.suggestText, active && styles.suggestTextActive]}>{preset.nama}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <MiniField label="Gedung / lokasi" value={draft.gedung} onChangeText={(v) => onPatch({ gedung: v })} invalid={blank(draft.gedung)} />
       <View style={styles.row}>
         <View style={styles.flex}>
@@ -548,43 +587,97 @@ function LabRow({ index, draft, errors, onPatch, onRemove }: {
   );
 }
 
-function MemberRow({ index, draft, check, labNames, onPatch, onRemove }: {
+function MemberRow({ index, draft, check, labNames, kelasNames, onPatch, onRemove }: {
   index: number;
   draft: MemberDraft;
   check?: { errors: string[]; user?: Candidate };
   labNames: string[];
+  kelasNames: string[];
   onPatch: (patch: Partial<MemberDraft>) => void;
   onRemove: () => void;
 }) {
   const errors = check?.errors ?? [];
   const blank = (v: string) => v.trim() === '';
-  const labProblem = errors.some((e) => /lab/i.test(e) && !/Sudah terdaftar/.test(e));
+  const emailProblem = errors.some((e) => /email/i.test(e));
+  const nimProblem = errors.some((e) => /nim/i.test(e));
+  const labProblem = errors.some((e) => /lokasi|kelas/i.test(e) && !/Sudah terdaftar/.test(e));
+  const selectedLabKey = draft.namaLokasi.trim().toLowerCase();
+  const selectedKelas = normalizeKelas(draft.kelas);
   return (
     <RowShell
       index={index}
       decision={draft.decision}
       errors={errors}
-      summary={`${draft.nim} · ${draft.namaLab}`}
+      summary={`${draft.email || draft.nim} · ${draft.namaLokasi}${draft.kelas ? ` · ${kelasLabel(draft.kelas)}` : ''}`}
       onDecision={(decision) => onPatch({ decision })}
       onRemove={onRemove}
     >
-      <MiniField label="NIM" value={draft.nim} onChangeText={(v) => onPatch({ nim: v })} keyboardType="number-pad" invalid={blank(draft.nim) || !check?.user} />
+      <MiniField
+        label="Email"
+        value={draft.email}
+        onChangeText={(v) => onPatch({ email: v })}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        invalid={blank(draft.email) || emailProblem}
+      />
+      <MiniField
+        label="NIM"
+        value={draft.nim}
+        onChangeText={(v) => onPatch({ nim: v })}
+        keyboardType="number-pad"
+        invalid={blank(draft.nim) || nimProblem}
+      />
+      <MiniField
+        label="Nama"
+        value={draft.nama}
+        onChangeText={(v) => onPatch({ nama: v })}
+      />
       {check?.user ? (
-        <Text style={styles.hintOk}>Akun: {check.user.nama}</Text>
+        <Text style={styles.hintOk}>
+          Akun: {check.user.nama} ({check.user.nim} · {check.user.email})
+        </Text>
       ) : (
         !!draft.nama && <Text style={styles.muted}>Nama di file: {draft.nama}</Text>
       )}
-      <MiniField label="Nama lab" value={draft.namaLab} onChangeText={(v) => onPatch({ namaLab: v })} invalid={labProblem} />
-      {labProblem && labNames.length > 0 && (
+      <MiniField label="Nama lokasi" value={draft.namaLokasi} onChangeText={(v) => onPatch({ namaLokasi: v })} placeholder="Lab A" invalid={labProblem} />
+      {labNames.length > 0 && (
         <View style={styles.suggest}>
-          {labNames.slice(0, 8).map((name) => (
-            <Pressable key={name} accessibilityRole="button" onPress={() => onPatch({ namaLab: name })} style={styles.suggestChip}>
-              <Text style={styles.suggestText}>{name}</Text>
-            </Pressable>
-          ))}
+          {labNames.slice(0, 8).map((name) => {
+            const active = selectedLabKey === name.trim().toLowerCase();
+            return (
+              <Pressable
+                key={name}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => onPatch({ namaLokasi: name })}
+                style={[styles.suggestChip, active && styles.suggestChipActive]}
+              >
+                <Text style={[styles.suggestText, active && styles.suggestTextActive]}>{name}</Text>
+              </Pressable>
+            );
+          })}
         </View>
       )}
-      <MiniField label="Mata kuliah (opsional)" value={draft.mataKuliah} onChangeText={(v) => onPatch({ mataKuliah: v })} />
+      <MiniField label="Kelas" value={draft.kelas} onChangeText={(v) => onPatch({ kelas: v })} placeholder="Kelas A" invalid={draft.kelas.trim() === ''} />
+      {kelasNames.length > 0 && (
+        <View style={styles.suggest}>
+          {kelasNames.slice(0, 8).map((k) => {
+            const active = selectedKelas !== '' && kelasKey(selectedKelas) === kelasKey(k);
+            return (
+              <Pressable
+                key={k}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => onPatch({ kelas: k })}
+                style={[styles.suggestChip, active && styles.suggestChipActive]}
+              >
+                <Text style={[styles.suggestText, active && styles.suggestTextActive]}>{kelasLabel(k)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <MiniField label="Mata kuliah" value={draft.mataKuliah} onChangeText={(v) => onPatch({ mataKuliah: v })} placeholder="Pemrograman Web" invalid={draft.mataKuliah.trim() === ''} />
     </RowShell>
   );
 }
@@ -695,7 +788,9 @@ const styles = StyleSheet.create({
 
   suggest: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   suggestChip: { paddingHorizontal: 12, minHeight: 32, borderRadius: r.pill, justifyContent: 'center', backgroundColor: color.lavenderSoft },
+  suggestChipActive: { backgroundColor: color.plum },
   suggestText: { fontFamily: font.semibold, fontSize: 12, color: color.purpleInk },
+  suggestTextActive: { color: color.onDark },
 
   clearLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', minHeight: 32 },
   clearText: { fontFamily: font.semibold, fontSize: 12, color: color.danger },

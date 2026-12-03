@@ -40,7 +40,7 @@ export default function SessionManagementScreen() {
   const {
     labs,
     assignedLabs,
-    assignedLabIds,
+    scopeKeys,
     filterSessions,
     loading: scopeLoading,
     error: scopeError,
@@ -94,7 +94,7 @@ export default function SessionManagementScreen() {
     setActionError('');
     try {
       await setSessionStatus(pending.session.id, pending.next, uid, {
-        allowedLabIds: assignedLabIds,
+        allowedLabIds: scopeKeys,
         labs,
       });
       setPending(null);

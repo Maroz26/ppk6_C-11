@@ -10,6 +10,8 @@ const {
   resolveAttendanceRowState,
   filterSessionsForAsprak,
   isSessionInLabs,
+  kelasSlot,
+  scopeKey,
 } = require('./dendaCore');
 
 test('getLabGraceMinutes uses Aslab toleransiMenit or defaults to 15', () => {
@@ -137,4 +139,25 @@ test('filterSessionsForAsprak restricts sessions strictly to assigned labs', () 
     ['s1', 's3'],
   );
   assert.equal(isSessionInLabs(sessions[1], labs, assigned), false);
+});
+
+test('kelasSlot menyeragamkan mata kuliah & kelas', () => {
+  assert.equal(kelasSlot('Pemrograman Web', 'A'), 'pemrograman-web--a');
+  assert.equal(kelasSlot('  pemrograman   web ', 'Kelas a'), 'pemrograman-web--a');
+  assert.equal(kelasSlot('Basis Data', ''), '');
+  assert.equal(scopeKey('lab-b', 'basis-data--c'), 'lab-b::basis-data--c');
+  assert.equal(scopeKey('lab-b', ''), 'lab-b');
+});
+
+test('cakupan Asprak per kelas: lab sama, mata kuliah/kelas lain tidak terlihat', () => {
+  const labs = [{ id: 'lab-b', nama: 'Lab B' }];
+  const sessions = [
+    { id: 'pw-a', labId: 'lab-b', ruang: 'Lab B', praktikum: 'Pemrograman Web', kelas: 'A' },
+    { id: 'pw-b', labId: 'lab-b', ruang: 'Lab B', praktikum: 'Pemrograman Web', kelas: 'B' },
+    { id: 'bd-a', labId: 'lab-b', ruang: 'Lab B', praktikum: 'Basis Data', kelas: 'A' },
+  ];
+  const keys = new Set([scopeKey('lab-b', kelasSlot('Pemrograman Web', 'Kelas A'))]);
+  assert.deepEqual(filterSessionsForAsprak(sessions, labs, keys).map((s) => s.id), ['pw-a']);
+  // Kunci lama (labId saja) tetap melihat semua sesi di lab itu.
+  assert.equal(filterSessionsForAsprak(sessions, labs, new Set(['lab-b'])).length, 3);
 });

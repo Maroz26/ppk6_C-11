@@ -4,7 +4,10 @@
 // dan form jadwal saat asisten memilih ruang.
 import {
   addDoc,
+  arrayRemove,
+  arrayUnion,
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -17,6 +20,7 @@ import {
 import { db } from '../config/firebase';
 import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
 import { isValidCoordinate } from '../utils/geo';
+import { kelasLabel, kelasSlot, normalizeKelas } from '../utils/kelas';
 
 export type Unsubscribe = () => void;
 
@@ -28,8 +32,7 @@ export type LabInput = {
   latitude: number;
   longitude: number;
   radius: number; // meter
-  // Sprint 4
-  mataKuliah: string;
+  // Sprint 4. Mata kuliah & kelas tidak lagi disimpan di lab (lihat labMembers).
   toleransiMenit: number; // menit setelah jamMulai sebelum presensi dihitung terlambat
 };
 
@@ -46,7 +49,7 @@ export const TOLERANSI_DEFAULT = 15;
 
 // Mengembalikan pesan kesalahan, atau null kalau semua input valid.
 export function validateLab(input: LabInput): string | null {
-  if (!input.nama.trim()) return 'Nama laboratorium wajib diisi.';
+  if (!input.nama.trim()) return 'Nama lokasi lab wajib diisi.';
   if (!input.gedung.trim()) return 'Gedung wajib diisi.';
   if (!isValidCoordinate({ latitude: input.latitude, longitude: input.longitude })) {
     return 'Koordinat tidak valid. Lintang -90 s.d. 90, bujur -180 s.d. 180.';
@@ -73,7 +76,6 @@ export function cleanLabInput(input: LabInput) {
     latitude: input.latitude,
     longitude: input.longitude,
     radius: Math.round(input.radius),
-    mataKuliah: input.mataKuliah.trim(),
     toleransiMenit: Math.round(input.toleransiMenit),
   };
 }
@@ -98,7 +100,6 @@ function toLab(snapshot: { id: string; data: () => unknown }): Lab {
     latitude: asNumber(d.latitude),
     longitude: asNumber(d.longitude),
     radius: asNumber(d.radius),
-    mataKuliah: asText(d.mataKuliah),
     // Lab sprint 3 belum punya field ini -> pakai nilai bawaan, bukan NaN.
     toleransiMenit: Number.isFinite(tolerance) ? tolerance : TOLERANSI_DEFAULT,
     diperbaruiOleh: asText(d.diperbaruiOleh),
@@ -170,6 +171,9 @@ export async function createLab(input: LabInput, asistenUid: string): Promise<st
 export async function updateLab(labId: string, input: LabInput, asistenUid: string): Promise<void> {
   await updateDoc(doc(db, COLLECTIONS.labs, labId), {
     ...cleanLabInput(input),
+    // Data lab lama masih menyimpan mata kuliah/kelas; dibuang saat lab disimpan ulang.
+    mataKuliah: deleteField(),
+    kelas: deleteField(),
     diperbaruiOleh: asistenUid,
     diperbaruiPada: new Date().toISOString(),
   });
@@ -191,8 +195,10 @@ export async function deleteLab(labId: string): Promise<void> {
 
 const PERAN: LabMemberRole[] = ['PRAKTIKAN', 'ASPRAK'];
 
-export function memberDocId(labId: string, uid: string) {
-  return `${labId}_${uid}`;
+// Id keanggotaan: {labId}_{slot}_{uid}. Slot = kelasSlot(mataKuliah, kelas).
+// Harus sama dengan aturan /labMembers di firestore.rules.
+export function memberDocId(labId: string, slot: string, uid: string) {
+  return `${labId}_${slot}_${uid}`;
 }
 
 function toMember(snapshot: { id: string; data: () => unknown }): LabMember {
@@ -204,7 +210,11 @@ function toMember(snapshot: { id: string; data: () => unknown }): LabMember {
     peran: PERAN.includes(d.peran as LabMemberRole) ? (d.peran as LabMemberRole) : 'PRAKTIKAN',
     nama: asText(d.nama),
     nim: asText(d.nim),
+    email: asText(d.email),
+    kelas: normalizeKelas(d.kelas),
     mataKuliah: asText(d.mataKuliah),
+    // Data lama belum punya slot -> dihitung dari mata kuliah + kelas.
+    slot: asText(d.slot) || kelasSlot(d.mataKuliah, d.kelas),
     ditambahkanOleh: asText(d.ditambahkanOleh),
     ditambahkanPada: asText(d.ditambahkanPada),
   };
@@ -243,40 +253,114 @@ export function listenMemberships(
   );
 }
 
-// Memindah praktikan ke lab lain. Hanya keanggotaan yang berpindah;
-// sesi/jadwal tidak diubah sama sekali.
+// ===== Pindah praktikan antar kelas/lab =====
+// Tujuan pindah = kelas lain pada MATA KULIAH YANG SAMA (bisa di lab lain), mis.
+// "Pemrograman Web Kelas A (Lab B)" -> "Pemrograman Web Kelas B (Lab C)".
+export type MoveTarget = { key: string; lab: Lab; mataKuliah: string; kelas: string; slot: string };
+
+const mkKey = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+// Kelas tujuan yang tersedia: dikumpulkan dari keanggotaan yang sudah ada (asprak/praktikan)
+// dengan mata kuliah sama, selain kelas praktikan saat ini.
+export function listMoveTargets(member: LabMember, labs: Lab[], members: LabMember[]): MoveTarget[] {
+  const map = new Map<string, MoveTarget>();
+  members.forEach((m) => {
+    if (!m.slot || mkKey(m.mataKuliah) !== mkKey(member.mataKuliah)) return;
+    if (m.labId === member.labId && m.slot === member.slot) return;
+    const lab = labs.find((l) => l.id === m.labId);
+    if (!lab) return;
+    const key = `${m.labId}::${m.slot}`;
+    if (!map.has(key)) map.set(key, { key, lab, mataKuliah: m.mataKuliah, kelas: m.kelas, slot: m.slot });
+  });
+  return [...map.values()].sort((a, b) => `${a.kelas} ${a.lab.nama}`.localeCompare(`${b.kelas} ${b.lab.nama}`));
+}
+
+// Sesi kelas yang BELUM DIBUKA pada (labId, slot). Sesi yang sudah dibuka/ditutup tidak
+// disentuh supaya riwayat presensi dan denda tetap utuh.
+async function upcomingClassSessions(labId: string, slot: string) {
+  const snap = await getDocs(query(collection(db, COLLECTIONS.sessions), where('labId', '==', labId)));
+  return snap.docs.filter((d: any) => {
+    const s = d.data() as Session;
+    return s.status === 'BELUM_DIBUKA' && kelasSlot(s.praktikum, s.kelas) === slot;
+  });
+}
+
+// Menyelaraskan enrolledStudents: keluarkan uid dari sesi kelas asal, masukkan ke sesi kelas tujuan.
+// Gagal sinkron tidak membatalkan perpindahan keanggotaan; jumlah sesi yang gagal dikembalikan.
+export async function syncUpcomingSessions(
+  uid: string,
+  from: { labId: string; slot: string } | null,
+  to: { labId: string; slot: string } | null,
+): Promise<{ removed: number; added: number }> {
+  let removed = 0;
+  let added = 0;
+  if (from?.slot) {
+    for (const d of await upcomingClassSessions(from.labId, from.slot)) {
+      if (!((d.data() as Session).enrolledStudents ?? []).includes(uid)) continue;
+      await updateDoc(d.ref, { enrolledStudents: arrayRemove(uid) });
+      removed += 1;
+    }
+  }
+  if (to?.slot) {
+    for (const d of await upcomingClassSessions(to.labId, to.slot)) {
+      if (((d.data() as Session).enrolledStudents ?? []).includes(uid)) continue;
+      await updateDoc(d.ref, { enrolledStudents: arrayUnion(uid) });
+      added += 1;
+    }
+  }
+  return { removed, added };
+}
+
+// Memindah praktikan ke kelas/lab lain. Keanggotaan berpindah, lalu sesi kelas yang
+// belum dibuka ikut diselaraskan (sesi yang sudah berjalan tidak diubah).
 export async function moveMember(
   member: LabMember,
-  targetLab: Lab,
+  target: MoveTarget,
   aslabUid: string,
 ): Promise<void> {
   if (member.peran !== 'PRAKTIKAN') throw new Error('Hanya praktikan yang dapat dipindahkan.');
-  if (member.labId === targetLab.id) throw new Error('Praktikan sudah berada di lab tersebut.');
+  if (member.labId === target.lab.id && member.slot === target.slot) {
+    throw new Error('Praktikan sudah berada di kelas tersebut.');
+  }
 
-  const targetRef = doc(db, COLLECTIONS.labMembers, memberDocId(targetLab.id, member.uid));
+  const targetRef = doc(db, COLLECTIONS.labMembers, memberDocId(target.lab.id, target.slot, member.uid));
   const exists = await getDoc(targetRef);
-  if (exists.exists()) throw new Error(`${member.nama} sudah terdaftar di ${targetLab.nama}.`);
+  if (exists.exists()) {
+    throw new Error(`${member.nama} sudah terdaftar di ${target.mataKuliah} ${kelasLabel(target.kelas)} (${target.lab.nama}).`);
+  }
 
   const batch = writeBatch(db);
   batch.delete(doc(db, COLLECTIONS.labMembers, member.id));
   batch.set(targetRef, {
-    labId: targetLab.id,
+    labId: target.lab.id,
     uid: member.uid,
     peran: member.peran,
     nama: member.nama,
     nim: member.nim,
-    mataKuliah: targetLab.mataKuliah || member.mataKuliah,
+    email: member.email,
+    kelas: normalizeKelas(target.kelas),
+    mataKuliah: target.mataKuliah.trim(),
+    slot: target.slot,
     ditambahkanOleh: aslabUid,
     ditambahkanPada: new Date().toISOString(),
   });
   await batch.commit();
+  await syncUpcomingSessions(
+    member.uid,
+    { labId: member.labId, slot: member.slot },
+    { labId: target.lab.id, slot: target.slot },
+  );
 }
 
-// Mengeluarkan satu anggota dari lab (mis. salah input saat bulk insert).
-export async function removeMember(memberId: string): Promise<void> {
+// Mengeluarkan satu anggota dari kelas (mis. salah input saat bulk insert).
+// Praktikan juga dikeluarkan dari sesi kelas itu yang belum dibuka.
+export async function removeMember(member: LabMember): Promise<void> {
   const batch = writeBatch(db);
-  batch.delete(doc(db, COLLECTIONS.labMembers, memberId));
+  batch.delete(doc(db, COLLECTIONS.labMembers, member.id));
   await batch.commit();
+  if (member.peran === 'PRAKTIKAN') {
+    await syncUpcomingSessions(member.uid, { labId: member.labId, slot: member.slot }, null);
+  }
 }
 
 // Mengubah kode error Firestore menjadi pesan yang bisa dibaca pengguna.

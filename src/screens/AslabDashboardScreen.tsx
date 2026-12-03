@@ -190,7 +190,8 @@ export default function AslabDashboardScreen() {
                         : 'Tidak ada jadwal mendatang'}
                   </Text>
                   <Text style={styles.rowMeta} numberOfLines={1}>
-                    {praktikan} praktikan · {asprak} asprak{lab.mataKuliah ? ` · ${lab.mataKuliah}` : ''}
+                    {praktikan} praktikan · {asprak} asprak
+                    {lab.gedung ? ` · ${lab.gedung}` : ''}
                   </Text>
                 </View>
                 <StatusPill

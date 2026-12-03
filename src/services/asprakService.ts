@@ -9,6 +9,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { db } from '../config/firebase';
 import { COLLECTIONS, Lab, LabMember, LabMemberRole, Session } from '../types';
+import { kelasSlot, normalizeKelas } from '../utils/kelas';
 import {
   filterSessionsForAsprak,
   isSessionInLabs,
@@ -31,7 +32,10 @@ function toMember(id: string, raw: unknown): LabMember {
     peran,
     nama: asText(d.nama),
     nim: asText(d.nim),
+    email: asText(d.email),
+    kelas: normalizeKelas(d.kelas),
     mataKuliah: asText(d.mataKuliah),
+    slot: asText(d.slot) || kelasSlot(d.mataKuliah, d.kelas),
     ditambahkanOleh: asText(d.ditambahkanOleh),
     ditambahkanPada: asText(d.ditambahkanPada),
   };
@@ -88,10 +92,11 @@ export function getAssignedLabs(labs: readonly Lab[], memberships: readonly LabM
   return labs.filter((l) => ids.has(l.id));
 }
 
+// scopeKeys: kunci cakupan "labId::slot" dari useAsprakScope (per kelas yang diampu).
 export function isSessionInAsprakScope(
   session: Session,
   labs: readonly Lab[],
-  assignedLabIds: ReadonlySet<string>,
+  scopeKeys: ReadonlySet<string>,
 ): boolean {
-  return isSessionInLabs(session, labs, assignedLabIds);
+  return isSessionInLabs(session, labs, scopeKeys);
 }

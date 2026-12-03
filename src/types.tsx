@@ -69,7 +69,7 @@ export type AttendanceResult =
 // labs/{labId}                      -> Lab (lokasi & radius acuan presensi)
 // labSchedule/{sessionId}           -> LabScheduleEntry (salinan jadwal tanpa data peserta)
 // ===== Tambahan Sprint 4 =====
-// labMembers/{labId}_{uid}          -> LabMember (praktikan & asprak yang terdaftar di sebuah lab)
+// labMembers/{labId}_{slot}_{uid}   -> LabMember (praktikan & asprak per kelas)
 // fines/{sessionId}_{uid}           -> Fine (tagihan denda; ditulis billingService P2)
 // payments/{orderId}                -> Payment (transaksi Midtrans; HANYA ditulis server P3)
 // config/payment                    -> PaymentConfig (URL backend; HANYA ditulis server P3)
@@ -118,7 +118,7 @@ export type Review = {
 // radius dalam meter; batasnya RADIUS_MIN..RADIUS_MAX di labService (sama dengan rules).
 export type Lab = {
   id: string;
-  nama: string;          // harus sama dengan nilai "ruang" pada sesi, mis. "Lab Komputer 1"
+  nama: string;          // nama lokasi lab (Lab A, Lab AP, Lab B, Lab C, Lab D); sama dengan "ruang" pada sesi
   gedung: string;
   deskripsi: string;
   latitude: number;
@@ -126,14 +126,15 @@ export type Lab = {
   radius: number;
   diperbaruiOleh: string;
   diperbaruiPada: string;
-  // Sprint 4 (Aslab). Lab lama belum punya dua field ini; labService mengisi nilai bawaan.
-  mataKuliah: string;      // mata kuliah yang memakai lab ini (boleh kosong)
+  // Sprint 4 (Aslab). Lab = RUANG FISIK saja (Lab A, AP, B, C, D). Mata kuliah & kelas
+  // tidak disimpan di sini, tetapi di labMembers (satu ruang dipakai banyak kelas).
+  // Lab lama belum punya field ini; labService mengisi nilai bawaan.
   toleransiMenit: number;  // batas toleransi keterlambatan presensi, menit setelah jamMulai
 };
 
-// Keanggotaan sebuah lab (Sprint 4). Satu dokumen = satu orang di satu lab.
-// Dokumen berid {labId}_{uid}. Memindah praktikan = hapus dokumen lab asal, buat dokumen lab tujuan.
-// Jadwal/sesi TIDAK ikut berpindah.
+// Keanggotaan kelas (Sprint 4). Satu dokumen = satu orang di satu kelas (lab + mata kuliah + kelas).
+// Dokumen berid {labId}_{slot}_{uid}. Memindah praktikan = hapus dokumen kelas asal, buat dokumen
+// kelas tujuan; sesi kelas yang belum dibuka ikut diselaraskan (labService.syncUpcomingSessions).
 export type LabMemberRole = 'PRAKTIKAN' | 'ASPRAK';
 
 export type LabMember = {
@@ -143,7 +144,12 @@ export type LabMember = {
   peran: LabMemberRole;
   nama: string;
   nim: string;
+  email: string;
+  kelas: string;           // kelas anggota, mis. "A" (Kelas A..D), boleh kosong pada data lama
   mataKuliah: string;
+  // Slot kelas = kelasSlot(mataKuliah, kelas), mis. "pemrograman-web--a".
+  // Id dokumen = {labId}_{slot}_{uid}, jadi satu orang bisa punya banyak kelas di satu lab.
+  slot: string;
   ditambahkanOleh: string;
   ditambahkanPada: string;
 };

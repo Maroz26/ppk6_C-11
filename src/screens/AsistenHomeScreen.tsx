@@ -29,7 +29,7 @@ export default function AsistenHomeScreen() {
   const { unreadCount } = useNotifications();
   const { currentUser, sessions } = useApp();
   const uid = currentUser?.id;
-  const { labs, assignedLabs, assignedLabIds, filterSessions } = useAsprakScope(uid, true);
+  const { labs, assignedLabs, scopeKeys, filterSessions } = useAsprakScope(uid, true);
   const now = useNow();
 
   const [pending, setPending] = useState<Pending>(null);
@@ -59,7 +59,7 @@ export default function AsistenHomeScreen() {
     setActionError('');
     try {
       await setSessionStatus(pending.session.id, pending.next, currentUser.id, {
-        allowedLabIds: assignedLabIds,
+        allowedLabIds: scopeKeys,
         labs,
       });
       setPending(null);

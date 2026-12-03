@@ -80,7 +80,6 @@ export default function LabFormScreen() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [radius, setRadius] = useState(String(RADIUS_DEFAULT));
-  const [mataKuliah, setMataKuliah] = useState('');
   const [toleransi, setToleransi] = useState(String(TOLERANSI_DEFAULT));
 
   const [loading, setLoading] = useState(!!editingId);
@@ -109,7 +108,6 @@ export default function LabFormScreen() {
         setLatitude(String(lab.latitude));
         setLongitude(String(lab.longitude));
         setRadius(String(lab.radius));
-        setMataKuliah(lab.mataKuliah);
         setToleransi(String(lab.toleransiMenit));
       })
       .catch((err) => active && setMessage(labErrorMessage(err)))
@@ -171,6 +169,7 @@ export default function LabFormScreen() {
     (lab) => lab.id !== editingId && lab.nama.trim().toLowerCase() === nama.trim().toLowerCase(),
   );
 
+
   // Mengisi koordinat dari GPS perangkat. Paling akurat kalau asisten berdiri di dalam lab.
   async function fillFromMyLocation() {
     setLocating(true);
@@ -216,7 +215,6 @@ export default function LabFormScreen() {
       latitude: lat,
       longitude: lng,
       radius: toNumber(radius),
-      mataKuliah,
       toleransiMenit: toNumber(toleransi),
     };
     const invalid = validateLab(input);
@@ -225,7 +223,7 @@ export default function LabFormScreen() {
       return;
     }
     if (duplicate) {
-      setMessage('Nama laboratorium sudah dipakai. Gunakan nama lain.');
+      setMessage('Nama lokasi sudah dipakai. Gunakan nama lain.');
       return;
     }
 
@@ -281,11 +279,10 @@ export default function LabFormScreen() {
         </Section>
       )}
 
-      <Section title="Identitas Lab" hint="Nama lab harus sama dengan nama ruang yang dipilih di jadwal.">
-        <Field label="Nama laboratorium" value={nama} onChangeText={setNama} placeholder="Lab C" />
+      <Section title="Identitas Lab" hint="Lab adalah ruang fisik. Mata kuliah & kelas yang memakai ruang ini diatur lewat Bulk Insert praktikan/asprak.">
+        <Field label="Nama lokasi" value={nama} onChangeText={setNama} placeholder="Lab C" />
         {duplicate && <Text style={styles.hintError}>Nama ini sudah dipakai lab lain.</Text>}
         <Field label="Gedung / lokasi" value={gedung} onChangeText={setGedung} placeholder="Gedung E FSM" />
-        <Field label="Mata kuliah (opsional)" value={mataKuliah} onChangeText={setMataKuliah} placeholder="Pemrograman Web" />
         <Field label="Deskripsi (opsional)" value={deskripsi} onChangeText={setDeskripsi} placeholder="Lantai 2, sebelah ruang dosen" multiline />
       </Section>
 

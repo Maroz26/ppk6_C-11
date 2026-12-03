@@ -28,6 +28,7 @@ import { color, font, radius, sessionStatusColor } from '../theme/tokens';
 import { Lab, Session, SessionStatus } from '../types';
 import { labelHari, toLocalDate } from '../utils/dateId';
 import { formatJam } from '../utils/formatTime';
+import { kelasLabel } from '../utils/kelas';
 
 type StatusFilter = 'ALL' | SessionStatus;
 type PendingAction = { session: Session; next: 'DIBUKA' | 'DITUTUP' } | null;
@@ -48,7 +49,7 @@ export default function AsprakSessionScreen() {
   const {
     labs,
     assignedLabs,
-    assignedLabIds,
+    scopeKeys,
     praktikanMembers,
     filterSessions,
     loading: scopeLoading,
@@ -103,7 +104,7 @@ export default function AsprakSessionScreen() {
     setActionError('');
     try {
       await setSessionStatus(pending.session.id, pending.next, uid, {
-        allowedLabIds: assignedLabIds,
+        allowedLabIds: scopeKeys,
         labs,
       });
       setPending(null);
@@ -172,7 +173,7 @@ export default function AsprakSessionScreen() {
                     <StatusPill label={`${count} praktikan`} tone="info" />
                   </View>
                   <Text style={styles.labMeta}>
-                    {lab.gedung}{lab.mataKuliah ? ` · ${lab.mataKuliah}` : ''}
+                    {lab.gedung || 'Ruang praktikum'}
                   </Text>
                   <Text style={styles.labMeta}>
                     Radius {lab.radius} m · Toleransi keterlambatan {grace} menit · Denda {formatRupiah(FIXED_FINE_NOMINAL)}
@@ -325,7 +326,10 @@ export default function AsprakSessionScreen() {
                     <View style={styles.flex}>
                       <Text style={styles.rosterName} numberOfLines={1}>{m.nama}</Text>
                       <Text style={styles.rosterSub}>
-                        NIM {m.nim}{lab ? ` · ${lab.nama}` : ''}{m.mataKuliah ? ` · ${m.mataKuliah}` : ''}
+                        NIM {m.nim}
+                        {lab ? ` · ${lab.nama}` : ''}
+                        {m.kelas ? ` · ${kelasLabel(m.kelas)}` : ''}
+                        {m.mataKuliah ? ` · ${m.mataKuliah}` : ''}
                       </Text>
                     </View>
                   </View>

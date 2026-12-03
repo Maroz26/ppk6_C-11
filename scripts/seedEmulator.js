@@ -130,57 +130,64 @@ async function main() {
   const nowIso = new Date().toISOString();
   // Koordinat default area Tembalang (FSM Undip), bisa dioverride lewat LAB_LAT / LAB_LNG.
   await setDoc('labs', 'lab-a', {
-    nama: 'Lab Komputer A',
-    gedung: 'Gedung E Lantai 2',
+    nama: 'Lab A',
+    gedung: 'Departemen Informatika',
     deskripsi: 'Lab uji Sprint 4',
     latitude: LAB_LAT,
     longitude: LAB_LNG,
     radius: 500,
-    mataKuliah: 'Pemrograman Web',
     toleransiMenit: 5,
     diperbaruiOleh: 'aslab-seed',
     diperbaruiPada: nowIso,
   });
   await setDoc('labs', 'lab-b', {
-    nama: 'Lab Komputer B',
-    gedung: 'Gedung E Lantai 3',
+    nama: 'Lab B',
+    gedung: 'Departemen Informatika',
     deskripsi: 'Lab lain (bukan tanggung jawab Asprak 1)',
-    latitude: -7.048025,
-    longitude: 110.440944,
+    latitude: -7.048303,
+    longitude: 110.440741,
     radius: 500,
-    mataKuliah: 'Basis Data',
     toleransiMenit: 15,
     diperbaruiOleh: 'aslab-seed',
     diperbaruiPada: nowIso,
   });
 
-  await setDoc('labMembers', `lab-a_${asprak1Uid}`, {
+  await setDoc('labMembers', `lab-a_pemrograman-web--a_${asprak1Uid}`, {
     labId: 'lab-a',
     uid: asprak1Uid,
     peran: 'ASPRAK',
     nama: 'Asprak Lab A',
     nim: '24060122140010',
+    email: 'asprak1@assist.test',
+    kelas: 'A',
     mataKuliah: 'Pemrograman Web',
+    slot: 'pemrograman-web--a',
     ditambahkanOleh: 'aslab-seed',
     ditambahkanPada: nowIso,
   });
-  await setDoc('labMembers', `lab-a_${praktikanUid}`, {
+  await setDoc('labMembers', `lab-a_pemrograman-web--a_${praktikanUid}`, {
     labId: 'lab-a',
     uid: praktikanUid,
     peran: 'PRAKTIKAN',
     nama: 'Praktikan Satu',
     nim: '24060122140001',
+    email: 'praktikan1@assist.test',
+    kelas: 'A',
     mataKuliah: 'Pemrograman Web',
+    slot: 'pemrograman-web--a',
     ditambahkanOleh: 'aslab-seed',
     ditambahkanPada: nowIso,
   });
-  await setDoc('labMembers', `lab-b_${asprak2Uid}`, {
+  await setDoc('labMembers', `lab-b_basis-data--a_${asprak2Uid}`, {
     labId: 'lab-b',
     uid: asprak2Uid,
     peran: 'ASPRAK',
     nama: 'Asprak Lab B',
     nim: '24060122140011',
+    email: 'asprak2@assist.test',
+    kelas: 'A',
     mataKuliah: 'Basis Data',
+    slot: 'basis-data--a',
     ditambahkanOleh: 'aslab-seed',
     ditambahkanPada: nowIso,
   });
@@ -198,7 +205,7 @@ async function main() {
     tanggal: localDateStr(lateStart),
     jamMulai: localTimeStr(lateStart),
     jamSelesai: localTimeStr(lateEnd),
-    ruang: 'Lab Komputer A',
+    ruang: 'Lab A',
     labId: 'lab-a',
     pertemuan: 4,
     materi: 'Uji Keterlambatan & Denda',
@@ -217,7 +224,7 @@ async function main() {
     tanggal: localDateStr(onTimeStart),
     jamMulai: localTimeStr(onTimeStart),
     jamSelesai: localTimeStr(onTimeEnd),
-    ruang: 'Lab Komputer A',
+    ruang: 'Lab A',
     labId: 'lab-a',
     pertemuan: 5,
     materi: 'Uji Tepat Waktu & Izin',
@@ -236,7 +243,7 @@ async function main() {
     tanggal: localDateStr(onTimeStart),
     jamMulai: localTimeStr(onTimeStart),
     jamSelesai: localTimeStr(onTimeEnd),
-    ruang: 'Lab Komputer B',
+    ruang: 'Lab B',
     labId: 'lab-b',
     pertemuan: 2,
     materi: 'Sesi Lab Lain',
