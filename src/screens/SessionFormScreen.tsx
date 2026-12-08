@@ -35,11 +35,13 @@ import {
   updateSession,
   validateSession,
 } from '../services/scheduleService';
+import { updateMateriSesi } from '../services/sessionControlService';
 import { color, font, radius } from '../theme/tokens';
 import { Lab } from '../types';
 import { calendarWeeks, isSameDay, namaBulanTahun, toIsoDate } from '../utils/dateId';
 import { formatTanggal } from '../utils/formatTime';
 import { kelasLabel, kelasSlot, scopeKey } from '../utils/kelas';
+import { checkSessionSchedule } from '../utils/sessionValidation';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
@@ -62,20 +64,23 @@ function parseDate(value: string) {
 // ===== Komponen kecil =====
 
 // Kolom berbentuk pil yang dibuka dengan ketukan (dropdown, kalender, jam).
-function PillSelect({ label, value, placeholder, icon, onPress, compact }: {
+function PillSelect({ label, value, placeholder, icon, onPress, compact, disabled }: {
   label: string; // untuk pembaca layar
   value: string;
   placeholder: string;
   icon?: keyof typeof Feather.glyphMap;
   onPress: () => void;
   compact?: boolean;
+  disabled?: boolean; // dikunci saat sesi sedang dibuka
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${value || 'belum diisi'}`}
+      accessibilityState={{ disabled: !!disabled }}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, compact && styles.pillCompact, pressed && styles.pressed]}
+      disabled={disabled}
+      style={({ pressed }) => [styles.pill, compact && styles.pillCompact, disabled && styles.locked, pressed && styles.pressed]}
     >
       <Text style={[styles.pillText, !value && styles.placeholder]} numberOfLines={1}>
         {value || placeholder}
@@ -324,6 +329,8 @@ export default function SessionFormScreen() {
   const isEdit = !!id;
   const editing = isEdit ? sessions.find((s) => s.id === id) : undefined;
   const isOwner = !!editing && editing.dibuatOleh === currentUser?.id;
+  // sesi yang sedang dibuka: hanya materi yang boleh diubah (sama dengan rules update sesi DIBUKA)
+  const locked = isEdit && editing?.status === 'DIBUKA';
 
   const [praktikum, setPraktikum] = useState('');
   const [kelas, setKelas] = useState('');
@@ -428,6 +435,24 @@ export default function SessionFormScreen() {
       setMessage('Sesi sudah ditutup dan tidak bisa diubah lagi.');
       return;
     }
+    // sesi dibuka: simpan materi saja, jadwal/kelas/praktikan tidak dikirim
+    if (locked && id) {
+      if (!materi.trim()) {
+        setMessage('Materi wajib diisi.');
+        return;
+      }
+      setBusy(true);
+      setMessage('');
+      try {
+        await updateMateriSesi(id, materi);
+        router.back();
+      } catch (error) {
+        setMessage(scheduleErrorMessage(error));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     // Sesi harus berada di kelas yang diampu: lab + mata kuliah + kelas.
     if (!currentTugas) {
       setMessage('Pilih kelas yang kamu ampu terlebih dahulu (lab, mata kuliah, dan kelas sesuai penugasan Aslab).');
@@ -451,6 +476,12 @@ export default function SessionFormScreen() {
     const invalid = validateSession(input);
     if (invalid) {
       setMessage(invalid);
+      return;
+    }
+    // cek yang butuh sesi lain: jadwal lampau, pertemuan dobel, bentrok ruang/kelas
+    const conflict = checkSessionSchedule(input, { sessions, editing });
+    if (conflict) {
+      setMessage(conflict);
       return;
     }
     if (!currentUser) {
@@ -541,12 +572,18 @@ export default function SessionFormScreen() {
             </View>
           ) : (
             <View style={styles.form}>
+              {locked && (
+                <Text style={styles.lockNotice} accessibilityRole="alert">
+                  Sesi sedang dibuka. Hanya materi yang bisa diubah; jadwal, kelas, dan praktikan dikunci karena keterlambatan dan denda dihitung dari jadwal ini.
+                </Text>
+              )}
               <PillSelect
                 label="Kelas yang diampu"
                 value={praktikum && kelas ? `${praktikum} · ${kelasLabel(kelas)}` : ''}
                 placeholder="Pilih kelas yang kamu ampu"
                 icon="chevron-down"
                 onPress={() => setPicker('tugas')}
+                disabled={locked}
               />
               {!!praktikum && !!kelas && !currentTugas && !labsLoading && (
                 <Text style={[styles.hint, styles.hintError]}>
@@ -563,17 +600,18 @@ export default function SessionFormScreen() {
                     placeholder="Pilih tanggal"
                     icon="calendar"
                     onPress={() => setPicker('tanggal')}
+                    disabled={locked}
                   />
                 </Row>
 
                 <Row label="Jam">
                   <View style={styles.inlineRow}>
                     <View style={styles.flex}>
-                      <PillSelect compact label="Jam mulai" value={jamMulai} placeholder="Mulai" onPress={() => setPicker('mulai')} />
+                      <PillSelect compact label="Jam mulai" value={jamMulai} placeholder="Mulai" onPress={() => setPicker('mulai')} disabled={locked} />
                     </View>
                     <Text style={styles.dash}>-</Text>
                     <View style={styles.flex}>
-                      <PillSelect compact label="Jam selesai" value={jamSelesai} placeholder="Selesai" onPress={() => setPicker('selesai')} />
+                      <PillSelect compact label="Jam selesai" value={jamSelesai} placeholder="Selesai" onPress={() => setPicker('selesai')} disabled={locked} />
                     </View>
                   </View>
                 </Row>
@@ -586,6 +624,7 @@ export default function SessionFormScreen() {
                     placeholder="Ikut kelas"
                     icon="chevron-down"
                     onPress={() => setPicker('tugas')}
+                    disabled={locked}
                   />
                 </Row>
                 {selectedLab ? (
@@ -597,11 +636,12 @@ export default function SessionFormScreen() {
                 ) : null}
 
                 <Row label="Pertemuan">
-                  <View style={[styles.pill, styles.pillCompact, styles.stepper]}>
+                  <View style={[styles.pill, styles.pillCompact, styles.stepper, locked && styles.locked]}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Kurangi pertemuan"
                       onPress={() => setPertemuan((value) => Math.max(1, value - 1))}
+                      disabled={locked}
                       hitSlop={8}
                       style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
                     >
@@ -612,6 +652,7 @@ export default function SessionFormScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Tambah pertemuan"
                       onPress={() => setPertemuan((value) => value + 1)}
+                      disabled={locked}
                       hitSlop={8}
                       style={({ pressed }) => [styles.stepButton, pressed && styles.pressed]}
                     >
@@ -670,10 +711,11 @@ export default function SessionFormScreen() {
                       <Pressable
                         key={user.uid}
                         accessibilityRole="checkbox"
-                        accessibilityState={{ checked }}
+                        accessibilityState={{ checked, disabled: locked }}
                         accessibilityLabel={`${user.nama}, ${user.nim}`}
                         onPress={() => toggle(user.uid)}
-                        style={({ pressed }) => [styles.student, pressed && styles.pressed]}
+                        disabled={locked}
+                        style={({ pressed }) => [styles.student, locked && styles.locked, pressed && styles.pressed]}
                       >
                         <View style={[styles.check, checked && styles.checkOn]}>
                           {checked && <Feather name="check" size={14} color={color.onDark} />}
@@ -773,6 +815,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: color.lavender },
   flex: { flex: 1 },
   pressed: { opacity: 0.75 },
+  locked: { opacity: 0.5 },
+  lockNotice: { fontFamily: font.medium, fontSize: 13, lineHeight: 19, color: color.purpleInk, backgroundColor: color.lavenderSoft, borderRadius: radius.sm, padding: 12 },
   content: { flexGrow: 1, backgroundColor: color.background },
   lavenderTop: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: color.lavender },
   decor: { position: 'absolute', left: 0, right: 0 },
